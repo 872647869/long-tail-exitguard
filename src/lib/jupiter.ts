@@ -1,6 +1,6 @@
 /**
  * Jupiter Swap API (lite tier, no API key) — quote + unsigned transaction
- * build for a full-position exit into SOL.
+ * build for a full- or partial-position exit into SOL.
  *
  * Runs in the browser: Jupiter's lite API serves CORS headers, and keeping
  * the build client-side means ExitGuard's server never touches the
@@ -72,6 +72,38 @@ export function baseUnitsToUi(amount: string, decimals: number): number {
   const n = Number(amount);
   if (!Number.isFinite(n)) return 0;
   return n / 10 ** decimals;
+}
+
+/** Partial-exit size choices offered in the UI. */
+export const EXIT_SIZE_FRACTIONS = [0.25, 0.5, 1] as const;
+export type ExitSizeFraction = (typeof EXIT_SIZE_FRACTIONS)[number];
+
+/**
+ * Scale a base-units amount by an exit-size fraction with BigInt math
+ * (amounts can exceed Number.MAX_SAFE_INTEGER). Rounds down — never
+ * sells more than the chosen share. Returns null when the scaled amount
+ * rounds to zero (position too small for that slice).
+ */
+export function scaleBaseUnits(
+  amountBaseUnits: string,
+  fraction: number,
+): string | null {
+  if (!/^\d+$/.test(amountBaseUnits)) return null;
+  if (!Number.isFinite(fraction) || fraction <= 0 || fraction > 1) return null;
+  const scaled =
+    (BigInt(amountBaseUnits) * BigInt(Math.round(fraction * 10_000))) /
+    10_000n;
+  return scaled > 0n ? scaled.toString() : null;
+}
+
+/** Base units to sell for a partial exit of `fraction` of the position. */
+export function partialExitAmount(
+  balance: number,
+  decimals: number | null,
+  fraction: number,
+): string | null {
+  const full = toBaseUnits(balance, decimals);
+  return full === null ? null : scaleBaseUnits(full, fraction);
 }
 
 type Json = Record<string, unknown>;
@@ -161,7 +193,7 @@ async function jupiterFetch(
   return body;
 }
 
-/** Quote a full-position exit: inputMint -> SOL, exact-in. */
+/** Quote an exit (full or partial): inputMint -> SOL, exact-in. */
 export async function fetchExitQuote(
   inputMint: string,
   amountBaseUnits: string,

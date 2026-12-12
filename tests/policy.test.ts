@@ -71,3 +71,80 @@ describe("evaluatePolicy", () => {
     assert.equal(evaluatePolicy("DUSTPEPE", unpriced, policy).alert, true);
   });
 });
+
+describe("materiality floor (dust)", () => {
+  it("defaults to $10 and parses 'ignore under $X' clauses", () => {
+    assert.equal(parsePolicy("below 70% of book value", 70).dustFloorUsd, 10);
+    const p = parsePolicy(
+      "Alert me if realizable value drops below 70% of book value, ignore under $25",
+      70,
+    );
+    assert.equal(p.kind, "realizable_below_pct_of_book");
+    assert.equal(p.threshold, 70);
+    assert.equal(p.dustFloorUsd, 25);
+  });
+
+  it("floor clause does not hijack the USD policy pattern", () => {
+    const p = parsePolicy(
+      "Alert if realizable value falls under $500, ignore dust below $10",
+      70,
+    );
+    assert.equal(p.kind, "realizable_below_usd");
+    assert.equal(p.threshold, 500);
+    assert.equal(p.dustFloorUsd, 10);
+  });
+
+  it("structured floor input applies when the sentence has no clause", () => {
+    assert.equal(parsePolicy("below 70% of book value", 70, 3).dustFloorUsd, 3);
+    assert.equal(parsePolicy("below 70% of book value", 70, 0).dustFloorUsd, 0);
+  });
+
+  const dustEstimate = estimateExit({
+    bookValueUsd: 2.5,
+    pools: [{ reserveUsd: 900, volume24hUsd: 40 }],
+    topHolderPercentages: [55, 20, 10],
+    mintAuthorityActive: true,
+    freezeAuthorityActive: true,
+    whaleNetSellRatio: 0.9,
+  });
+
+  it("sub-floor positions never alert, however illiquid", () => {
+    const policy = parsePolicy("below 70% of book value", 70);
+    const verdict = evaluatePolicy("DUST", dustEstimate, policy);
+    assert.equal(verdict.alert, false);
+    assert.equal(verdict.dust, true);
+    assert.match(verdict.message, /materiality floor/);
+  });
+
+  it("floor of $0 re-enables dust alerts; above-floor still alerts", () => {
+    const noFloor = parsePolicy("below 70% of book value", 70, 0);
+    assert.equal(evaluatePolicy("DUST", dustEstimate, noFloor).alert, true);
+    const policy = parsePolicy("below 70% of book value", 70);
+    const illiquid = estimateExit({
+      bookValueUsd: 4620,
+      pools: [{ reserveUsd: 7840, volume24hUsd: 612 }],
+      topHolderPercentages: [28.5, 16.2, 9.4],
+      mintAuthorityActive: true,
+      freezeAuthorityActive: false,
+      whaleNetSellRatio: 0.66,
+    });
+    const verdict = evaluatePolicy("FROGGY", illiquid, policy);
+    assert.equal(verdict.alert, true);
+    assert.equal(verdict.dust, false);
+  });
+
+  it("unpriced positions still alert (book value unknown, floor cannot apply)", () => {
+    const unpriced = estimateExit({
+      bookValueUsd: null,
+      pools: [],
+      topHolderPercentages: [],
+      mintAuthorityActive: null,
+      freezeAuthorityActive: null,
+      whaleNetSellRatio: null,
+    });
+    const policy = parsePolicy("below 70% of book value", 70);
+    const verdict = evaluatePolicy("DUSTPEPE", unpriced, policy);
+    assert.equal(verdict.alert, true);
+    assert.equal(verdict.dust, false);
+  });
+});

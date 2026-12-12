@@ -43,7 +43,17 @@ export interface HoldingRow {
   priceUsd: number | null;
   estimate: ExitEstimate;
   alert: boolean;
+  /** Under the policy's materiality floor: grouped as dust, never alerts. */
+  dust: boolean;
   verdict: string;
+}
+
+/** Positions grouped under the materiality floor instead of alerting. */
+export interface DustSummary {
+  count: number;
+  /** Combined book value of the dust positions. */
+  bookValueUsd: number;
+  symbols: string[];
 }
 
 /** One position breaching the user's policy line on this scan. */
@@ -75,6 +85,8 @@ export interface ScanResult {
   holdings: HoldingRow[];
   /** Positions breaching the policy line, riskiest first. */
   alerts: AlertEntry[];
+  /** Sub-floor positions grouped as dust (no individual alerts). */
+  dust: DustSummary;
   decisions: DecisionEntry[];
   totals: {
     /** Book value of every priced position, scanned or not. */
@@ -211,14 +223,31 @@ export function collectAlerts(holdings: HoldingRow[]): AlertEntry[] {
     }));
 }
 
+/**
+ * Dust grouping: scanned positions under the materiality floor, reported
+ * as one combined line instead of individual alerts. Deterministic.
+ */
+export function collectDust(holdings: HoldingRow[]): DustSummary {
+  const dust = holdings.filter((h) => h.dust);
+  return {
+    count: dust.length,
+    bookValueUsd: dust.reduce(
+      (s, h) => s + (h.estimate.bookValueUsd ?? 0),
+      0,
+    ),
+    symbols: dust.map((h) => h.symbol),
+  };
+}
+
 export async function scanWallet(
   address: string,
   policyText: string,
   thresholdPct: number,
+  dustFloorUsd?: number,
 ): Promise<ScanResult> {
   const demoMode = isDemoMode();
   const scannedAt = new Date().toISOString();
-  const policy = parsePolicy(policyText, thresholdPct);
+  const policy = parsePolicy(policyText, thresholdPct, dustFloorUsd);
   const decisions: DecisionEntry[] = [];
   const log = (
     kind: DecisionEntry["kind"],
@@ -279,13 +308,15 @@ export async function scanWallet(
       priceUsd: derivedPriceUsd(balance),
       estimate: estimateNotScanned(balance.valueUsd),
       alert: false,
+      dust: false,
       verdict: "Not scanned (outside the scan budget for this run).",
     })),
   ];
 
-  // Riskiest first: alerts, then deepest discount, unpriced last-but-flagged.
+  // Riskiest first: alerts, then deepest discount; dust sinks to the end.
   holdings.sort((a, b) => {
     if (a.alert !== b.alert) return a.alert ? -1 : 1;
+    if (a.dust !== b.dust) return a.dust ? 1 : -1;
     const da = a.estimate.exitDiscountPct ?? -1;
     const db = b.estimate.exitDiscountPct ?? -1;
     return db - da;
@@ -307,6 +338,15 @@ export async function scanWallet(
     );
   }
 
+  const dust = collectDust(holdings);
+  if (dust.count > 0) {
+    log(
+      "info",
+      `Dust below floor: ${dust.count} position(s) under your $${policy.dustFloorUsd} materiality floor (combined book ${formatUsd(dust.bookValueUsd)}: ${dust.symbols.join(", ")}) grouped without individual alerts. Lower the floor to alert on them.`,
+      [ENDPOINTS.walletBalances(address)],
+    );
+  }
+
   log(
     totals.alertCount > 0 ? "alert" : "scan",
     `Scan complete: scanned book ${formatUsd(totals.scannedBookValueUsd)}, estimated realizable ${formatUsd(totals.realizableUsd)} across scanned positions; ${totals.alertCount} alert(s), ${totals.unpricedCount} unpriced${totals.skippedCount > 0 ? `, ${totals.skippedCount} unscanned (${formatUsd(totals.unscannedBookValueUsd)} book, excluded from both totals above; all-priced book ${formatUsd(totals.bookValueUsd)})` : ""}. Exit values are ExitGuard estimates, not quotes.`,
@@ -321,6 +361,7 @@ export async function scanWallet(
     pnl,
     holdings,
     alerts,
+    dust,
     decisions,
     totals,
   };
@@ -350,7 +391,7 @@ async function scanPosition(
     const estimate = estimateNativeSol(balance.valueUsd);
     const verdict = evaluatePolicy(balance.tokenSymbol, estimate, policy);
     log(
-      verdict.alert ? "alert" : "position",
+      verdict.alert ? "alert" : verdict.dust ? "info" : "position",
       `${balance.tokenSymbol}: native SOL, book ${formatUsd(estimate.bookValueUsd)}, realizable at book value. ${verdict.message}`,
       [],
     );
@@ -363,6 +404,7 @@ async function scanPosition(
       priceUsd: derivedPriceUsd(balance),
       estimate,
       alert: verdict.alert,
+      dust: verdict.dust,
       verdict: verdict.message,
     };
   }
@@ -394,6 +436,7 @@ async function scanPosition(
       priceUsd: null,
       estimate,
       alert: verdict.alert,
+      dust: verdict.dust,
       verdict: verdict.message,
     };
   }
@@ -428,7 +471,7 @@ async function scanPosition(
   ];
 
   log(
-    verdict.alert ? "alert" : "position",
+    verdict.alert ? "alert" : verdict.dust ? "info" : "position",
     `${balance.tokenSymbol}: book ${formatUsd(estimate.bookValueUsd)}, estimated realizable ${formatUsd(estimate.realizableUsd)} (exit discount ${formatPct(estimate.exitDiscountPct)}). ${estimate.reason} ${verdict.message}`,
     citations,
   );
@@ -443,6 +486,7 @@ async function scanPosition(
     priceUsd: derivedPriceUsd(balance) ?? info?.priceUsd ?? null,
     estimate,
     alert: verdict.alert,
+    dust: verdict.dust,
     verdict: verdict.message,
   };
 }

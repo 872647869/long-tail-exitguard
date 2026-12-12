@@ -8,6 +8,18 @@ realizable value falls below a policy line you set in one sentence, and
 prepares an **unsigned** Jupiter exit transaction for you to approve in
 Phantom.
 
+**Watch mode** keeps the guard on duty: toggle "Watch this wallet" and
+ExitGuard re-scans every 1/5/15 minutes while the tab is open (paused
+when hidden), diffs each scan against the last, highlights new breaches
+in the alert banner, keeps a watch log of breach changes and realizable
+deltas, and can send a browser notification on a new breach. Watching
+runs entirely in your browser tab — no server custody, closing the tab
+stops it. A **materiality floor** (default $10 book value, adjustable, or
+"…ignore under $25" in the policy sentence) groups dust positions
+instead of alerting on each $2 bag. Exits can be sized **25% / 50% /
+100%** with a live Jupiter quote per slice, so you see price impact
+shrink before choosing how much to sell.
+
 The agent watches and computes. Signing always stays with you: ExitGuard
 never holds keys and never signs transactions.
 
@@ -22,8 +34,10 @@ Phantom to guard yours.
 
 Live scan of the example long-tail wallet (real CoinGecko Onchain data,
 2026-12-12): book value $370.19 across scanned positions, estimated
-realizable exit value ~$291, with the illiquid tail breaching the
-default policy line (realizable below 70% of book).
+realizable exit value ~$292. Screenshots predate the dust materiality
+floor: with the default $10 floor, the wallet's 14 sub-$10 positions
+(combined book ~$40) are grouped as dust and the two material
+positions sit above the 70% policy line.
 
 ![Wallet, one-sentence policy and alert banner](docs/screenshots/01-policy-and-alerts.png)
 
@@ -47,8 +61,9 @@ Scripts:
 
 - `npm run dev` — development server
 - `npm run build` / `npm start` — production build and serve
-- `npm test` — unit tests (exit model, policy parser + strategy alerts,
-  CoinGecko parsers, Jupiter quote parsing / exit sizing, base58)
+- `npm test` — unit tests (exit model, policy parser + strategy alerts +
+  dust floor, watch diffing, CoinGecko parsers, Jupiter quote parsing /
+  partial-exit sizing, base58)
 - `npm run typecheck` — TypeScript check
 
 ### Environment
@@ -100,14 +115,28 @@ Market data by [CoinGecko](https://www.coingecko.com).
 - **Strategy alerts**: every scan evaluates each position against the
   user's one-sentence policy. Breaching positions raise an in-app alert
   banner and explicit `Policy alert` entries in the decision log, each
-  citing the CoinGecko endpoints behind the verdict.
+  citing the CoinGecko endpoints behind the verdict. Positions under
+  the materiality floor (default $10 book value) are grouped as dust in
+  the banner and log instead of alerting individually; unpriced
+  positions still alert, since their book value is unknown.
+- **Watch mode**: interval re-scans (1/5/15 min) in the browser tab,
+  paused while the tab is hidden with a catch-up scan on return. Each
+  scan is diffed against the previous one — new breaches are
+  highlighted in the banner, cleared breaches and the realizable-value
+  delta go to the watch log, and a browser notification fires on a new
+  breach (permission requested only on the toggle-on click). Changing
+  the wallet address stops watching. No server custody: the server only
+  answers scan requests; closing the tab stops the watch.
 - **Exit preparation (Jupiter)**: for an alerted (or any selected)
-  position, ExitGuard quotes the full position into SOL on the Jupiter
-  Swap API (lite tier, `lite-api.jup.ag`, no key, called from the browser)
-  and builds the **unsigned** swap transaction for the user's public key,
-  sized from the balance and token decimals in the CoinGecko payload.
-  The UI shows input amount, expected SOL out, minimum out at 1% slippage,
-  Jupiter price impact and route before anything is signed.
+  position, ExitGuard quotes 25% / 50% / 100% exits into SOL on the
+  Jupiter Swap API (lite tier, `lite-api.jup.ag`, no key, called from
+  the browser), showing expected SOL out and price impact per slice,
+  and builds the **unsigned** swap transaction for the chosen size and
+  the user's public key, sized from the balance and token decimals in
+  the CoinGecko payload. Switching size re-quotes that slice fresh and
+  rebuilds the transaction. The UI shows input amount, expected SOL
+  out, minimum out at 1% slippage, Jupiter price impact and route
+  before anything is signed.
 - **User signing only**: signing happens solely when the user clicks
   "Review & sign in Phantom" and approves in Phantom's own screen.
   ExitGuard never holds keys, never signs, and cannot move funds.
@@ -150,4 +179,8 @@ in the UI and is never presented as live.
 - Dec 12: first-visit experience — the live demo auto-scans a real example
   wallet on load, so the holdings table, alerts and decision log are
   visible within seconds, no setup needed to evaluate.
+- Dec 12: simulated-judge optimization round — watch mode (interval
+  re-scans, breach diffing, watch log, notifications), dust materiality
+  floor (default $10), partial exits (25/50/100% Jupiter quotes with
+  per-slice price impact), MIT LICENSE. 71 unit tests.
 - Next: demo video, final submission (deadline 2026-12-16 07:59 Beijing).

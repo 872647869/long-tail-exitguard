@@ -20,8 +20,16 @@ Updated 2026-12-12 late evening after simulated-judge round.
       errored against the live API — simulated-judge round's top fix.)
 - [x] README screenshots: 4 real captures in `docs/screenshots/`, embedded
       in README (policy+alerts, holdings, decision log, Jupiter panel)
-- [x] Tests/typecheck/build green (52 tests)
+- [x] Tests/typecheck/build green (71 tests)
 - [x] Submission text + video script drafted (below)
+- [x] Simulated-judge optimization round (Dec 12 late): watch mode
+      (1/5/15-min in-tab re-scans, breach diffing + banner highlight,
+      watch log, browser notification on new breach, pauses when tab
+      hidden, stops on address change); dust materiality floor
+      (default $10, UI control + "ignore under $X" policy clause,
+      grouped in banner/log, unpriced still alerts); partial exits
+      (25/50/100% Jupiter quotes, per-slice SOL out + price impact,
+      unsigned tx rebuilt per chosen size); MIT LICENSE added
 
 ## Remaining — needs the user
 
@@ -36,9 +44,12 @@ Updated 2026-12-12 late evening after simulated-judge round.
 - [ ] Optional: X build-in-public post linking demo + repo.
 - [ ] Submit on Superteam Earn (AI Agents track) evening of Dec 15;
       screenshot the confirmation.
-- [ ] Optional: add a LICENSE file (none currently).
 
 ## Screenshot capture notes (for re-capture if UI changes)
+
+Note: current screenshots predate the watch-mode / dust-floor /
+partial-exit UI (Dec 12 late). Re-capture if time permits before
+submitting — especially the exit panel with size selector.
 
 Captured 2026-12-12 from the local production build with live data
 (example wallet scan; Jupiter quote/tx from lite-api.jup.ag) via headless
@@ -53,24 +64,36 @@ which the UI now explains) and screenshot the unsigned-exit panel.
 
 ## Demo video script (≤3:00)
 
-- 0:00–0:20 Hook with live numbers: "This wallet's book value is $370.
-  ExitGuard estimates you can actually exit with about $292 — and 9
-  positions breach the policy line." (Re-check numbers at record time;
-  the demo auto-scans the example wallet on load.)
-- 0:20–0:50 The scan: CoinGecko Onchain balances, pools, top holders,
+- 0:00–0:20 Hook with live numbers: "This wallet shows $370 book value.
+  ExitGuard estimates about $292 actually exits — the two real
+  positions lose 15–24% to impact and risk, and 14 dust bags totaling
+  $40 are grouped below the materiality floor instead of crying wolf."
+  (Re-check numbers at record time; the demo auto-scans the example
+  wallet on load. Verified 2026-12-12: with the $10 floor the example
+  wallet has 0 material alerts — its previous 11 alerts were all dust.
+  To show a red breach banner on camera, lower the floor to $0 live or
+  tighten the policy sentence to 80% — peanie at ~76% of book then
+  breaches.)
+- 0:20–0:45 The scan: CoinGecko Onchain balances, pools, top holders,
   top traders per position; totals cover scanned positions only, the
   unscanned tail is reported separately — no overstated discount.
-- 0:50–1:40 Walk the table: liquid SOL exits at book; illiquid rows show
+- 0:45–1:25 Walk the table: liquid SOL exits at book; illiquid rows show
   70–98% exit discounts with the dominant reason named (thin volume,
-  holder concentration, mint authority, whale selling).
-- 1:40–2:15 One-sentence policy; alert banner; decision log cites the
+  holder concentration, mint authority, whale selling). Point at the
+  dust line: "the $2 bags are grouped, not alerted — materiality floor."
+- 1:25–1:55 One-sentence policy; alert banner; decision log cites the
   exact endpoints behind every number. No model-generated figures.
-- 2:15–2:45 Prepare exit → live Jupiter quote (expected out, price
-  impact, route) → unsigned transaction → user signs in Phantom.
-  "The agent watches and computes. Signing always stays with you."
-  Bonus beat: a not-tradable token — Jupiter has no route at all, which
-  is the exit risk made concrete.
-- 2:45–3:00 Close: demo + GitHub links, CoinGecko attribution.
+- 1:55–2:20 Watch mode: toggle "Watch this wallet" (1-min interval for
+  the demo), show the watch log baseline; explain breach diffing —
+  new breaches highlight in the banner and notify, cleared ones are
+  logged with the realizable delta. "It keeps watching while the tab
+  is open; no server custody."
+- 2:20–2:50 Prepare exit → 25/50/100% live Jupiter quotes, price impact
+  shrinking with smaller slices → pick a size → unsigned transaction →
+  user signs in Phantom. "The agent watches and computes. Signing
+  always stays with you." Bonus beat: a not-tradable token — Jupiter
+  has no route at all, which is the exit risk made concrete.
+- 2:50–3:00 Close: demo + GitHub links, CoinGecko attribution.
 
 ## Submission text draft (fill brackets at submit time)
 
@@ -79,11 +102,15 @@ position's realizable exit value — accounting for pool liquidity, sell
 price impact, holder concentration, whale selling, and mint/freeze
 authority — against its book value, using CoinGecko Onchain wallet, pool,
 top-holder and top-trader data as the core input. When realizable value
-falls below a policy line the user sets in one sentence, the agent alerts
-and prepares an unsigned Jupiter exit transaction for the user to approve
-in Phantom; it never holds keys and never signs. Every figure in the
-decision log is computed deterministically from cited API responses. The
-live demo opens with a real scan of an example long-tail wallet — no
+falls below a policy line the user sets in one sentence (with a
+materiality floor so $2 dust doesn't alert like a real position), the
+agent alerts and prepares an unsigned Jupiter exit transaction — sized
+25%, 50% or 100%, with live per-slice price impact — for the user to
+approve in Phantom; it never holds keys and never signs. Watch mode
+re-scans on an interval in the browser tab, diffs breaches between
+scans, logs what changed, and notifies on new breaches. Every figure in
+the decision log is computed deterministically from cited API responses.
+The live demo opens with a real scan of an example long-tail wallet — no
 setup needed to evaluate.
 
 - Live demo: https://long-tail-exitguard.vercel.app

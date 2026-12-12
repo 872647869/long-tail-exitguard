@@ -183,3 +183,57 @@ describe("summarizeTotals", () => {
     assert.equal(totals.unpricedCount, 1);
   });
 });
+
+describe("dust floor grouping", () => {
+  it("default $10 floor keeps the demo story: FROGGY + DUSTPEPE alert, no dust", async () => {
+    delete process.env.COINGECKO_API_KEY;
+    const result = await scanWallet(
+      DEMO_WALLET_ADDRESS,
+      "Alert me if realizable value drops below 70% of book value",
+      70,
+    );
+    assert.deepEqual(
+      result.alerts.map((a) => a.symbol).sort(),
+      ["DUSTPEPE", "FROGGY"],
+    );
+    assert.equal(result.dust.count, 0);
+    assert.equal(result.policy.dustFloorUsd, 10);
+  });
+
+  it("a high floor groups breaching positions as dust instead of alerting", async () => {
+    delete process.env.COINGECKO_API_KEY;
+    const result = await scanWallet(
+      DEMO_WALLET_ADDRESS,
+      "Alert me if realizable value drops below 70% of book value",
+      70,
+      5000,
+    );
+    // FROGGY (book $4,620) is under the floor: grouped, not alerting.
+    // DUSTPEPE is unpriced (book unknown) and still alerts.
+    assert.deepEqual(
+      result.alerts.map((a) => a.symbol),
+      ["DUSTPEPE"],
+    );
+    assert.ok(result.dust.symbols.includes("FROGGY"));
+    assert.ok(result.dust.bookValueUsd >= 4620);
+    const froggy = result.holdings.find((h) => h.symbol === "FROGGY");
+    assert.equal(froggy?.dust, true);
+    assert.equal(froggy?.alert, false);
+    assert.equal(result.totals.alertCount, 1);
+    assert.ok(
+      result.decisions.some((d) => d.message.startsWith("Dust below floor:")),
+    );
+  });
+
+  it("policy-sentence floor clause overrides the structured input", async () => {
+    delete process.env.COINGECKO_API_KEY;
+    const result = await scanWallet(
+      DEMO_WALLET_ADDRESS,
+      "Alert me if realizable value drops below 70% of book value, ignore under $5000",
+      70,
+      10,
+    );
+    assert.equal(result.policy.dustFloorUsd, 5000);
+    assert.ok(result.dust.symbols.includes("FROGGY"));
+  });
+});

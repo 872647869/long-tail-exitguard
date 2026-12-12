@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { DEFAULT_POLICY_TEXT, DEFAULT_THRESHOLD_PCT } from "@/lib/policy";
+import {
+  DEFAULT_DUST_FLOOR_USD,
+  DEFAULT_POLICY_TEXT,
+  DEFAULT_THRESHOLD_PCT,
+} from "@/lib/policy";
 import { scanWallet } from "@/lib/scan";
 
 export const dynamic = "force-dynamic";
@@ -33,9 +37,13 @@ export async function POST(request: Request) {
     typeof input.thresholdPct === "number" && Number.isFinite(input.thresholdPct)
       ? Math.min(100, Math.max(0, input.thresholdPct))
       : DEFAULT_THRESHOLD_PCT;
+  const dustFloorUsd =
+    typeof input.dustFloorUsd === "number" && Number.isFinite(input.dustFloorUsd)
+      ? Math.min(1_000_000, Math.max(0, input.dustFloorUsd))
+      : DEFAULT_DUST_FLOOR_USD;
 
   try {
-    const result = await scanWallet(address, policyText, thresholdPct);
+    const result = await scanWallet(address, policyText, thresholdPct, dustFloorUsd);
     return NextResponse.json(result);
   } catch (err) {
     // Never leak the API key or upstream internals to the browser.

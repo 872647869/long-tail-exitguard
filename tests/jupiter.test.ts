@@ -4,6 +4,8 @@ import {
   SOL_MINT,
   baseUnitsToUi,
   parseQuote,
+  partialExitAmount,
+  scaleBaseUnits,
   toBaseUnits,
 } from "../src/lib/jupiter";
 import { base58Encode } from "../src/lib/phantom";
@@ -138,5 +140,33 @@ describe("strategy alerts", () => {
       result.alerts.map((a) => a.symbol),
       ["DUSTPEPE"],
     );
+  });
+});
+
+describe("partial-exit sizing", () => {
+  it("scales base units exactly with BigInt math, rounding down", () => {
+    // Real position: 7,500,667.892316 peanie at 6 dp.
+    const full = "7500667892316";
+    assert.equal(scaleBaseUnits(full, 1), full);
+    assert.equal(scaleBaseUnits(full, 0.5), "3750333946158");
+    assert.equal(scaleBaseUnits(full, 0.25), "1875166973079");
+    // Odd amounts round down, never sell more than the chosen share.
+    assert.equal(scaleBaseUnits("101", 0.5), "50");
+    assert.equal(scaleBaseUnits("7", 0.25), "1");
+  });
+
+  it("refuses slices that round to zero or invalid fractions", () => {
+    assert.equal(scaleBaseUnits("3", 0.25), null);
+    assert.equal(scaleBaseUnits("1000", 0), null);
+    assert.equal(scaleBaseUnits("1000", 1.5), null);
+    assert.equal(scaleBaseUnits("1.5", 0.5), null);
+    assert.equal(scaleBaseUnits("", 0.5), null);
+  });
+
+  it("partialExitAmount composes balance scaling and slicing", () => {
+    assert.equal(partialExitAmount(7500667.892316, 6, 0.25), "1875166973079");
+    assert.equal(partialExitAmount(7500667.892316, 6, 1), "7500667892316");
+    assert.equal(partialExitAmount(100, null, 0.5), null);
+    assert.equal(partialExitAmount(0.000003, 6, 0.25), null); // 3 base units
   });
 });
