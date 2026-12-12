@@ -3,6 +3,8 @@ import { DEFAULT_POLICY_TEXT, DEFAULT_THRESHOLD_PCT } from "@/lib/policy";
 import { scanWallet } from "@/lib/scan";
 
 export const dynamic = "force-dynamic";
+// A live scan fans out to ~60-100 CoinGecko calls; allow time for it.
+export const maxDuration = 60;
 
 // Solana addresses are base58, 32-44 chars (demo fixture address included).
 const ADDRESS_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;

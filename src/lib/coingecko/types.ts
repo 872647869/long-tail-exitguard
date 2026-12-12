@@ -50,13 +50,12 @@ export interface TokenInfo {
   totalReserveUsd: number | null;
   volume24hUsd: number | null;
   /**
-   * Mint/freeze authority. null means renounced (or unknown — see
-   * authorityKnown). A non-null address means the authority is still active.
+   * Authority status normalized from CoinGecko's live "yes"/"no" strings
+   * (fixtures may carry an address or null): true = still active,
+   * false = renounced, null = not reported / unrecognized.
    */
-  mintAuthority: string | null;
-  freezeAuthority: string | null;
-  /** True when the API response actually carried authority fields. */
-  authorityKnown: boolean;
+  mintAuthorityActive: boolean | null;
+  freezeAuthorityActive: boolean | null;
 }
 
 export interface TopHolder {

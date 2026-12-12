@@ -50,6 +50,22 @@ describe("scan position selection", () => {
     assert.ok((toScan.length - 1) * 4 <= 68);
   });
 
+  it("caps unpriced positions so a dust-heavy wallet cannot explode call count", () => {
+    // A real wallet checked 2026-12-12 returned 21 unpriced of 50.
+    const balances: WalletBalance[] = [
+      ...Array.from({ length: 29 }, (_, i) => balance(`priced${i}`, 100 - i)),
+      ...Array.from({ length: 21 }, (_, i) => balance(`dust${i}`, null)),
+    ];
+    const { toScan, skipped } = selectScanPositions(balances);
+    assert.equal(toScan.length, 15 + 10);
+    assert.equal(skipped.length, 14 + 11);
+    assert.ok(toScan.some((b) => b.tokenAddress === "dust9"));
+    assert.ok(!toScan.some((b) => b.tokenAddress === "dust10"));
+    assert.ok(skipped.some((b) => b.tokenAddress === "dust20"));
+    // Hard ceiling: 25 non-native positions x 4 endpoints = 100 calls.
+    assert.ok(toScan.length * 4 <= 100);
+  });
+
   it("scans everything when under the limit", () => {
     const { toScan, skipped } = selectScanPositions(
       [balance("a", 5), balance("b", null)],

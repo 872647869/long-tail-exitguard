@@ -100,6 +100,31 @@ function volumeH24(value: unknown): number | null {
   return num(asRecord(value).h24);
 }
 
+/** Sum the components that are present; null only when none are. */
+function sumNullable(values: Array<number | null>): number | null {
+  const present = values.filter((v): v is number => v !== null);
+  return present.length > 0 ? present.reduce((s, v) => s + v, 0) : null;
+}
+
+/**
+ * Normalize an authority field. The live token-info payload reports
+ * mint_authority / freeze_authority as "yes" / "no" strings (verified
+ * 2026-12-12); fixtures use an address string or null. Anything else is
+ * unknown rather than silently treated as renounced.
+ */
+function authorityActive(value: unknown): boolean | null {
+  if (value === null) return false;
+  if (typeof value === "boolean") return value;
+  if (typeof value !== "string") return null;
+  const v = value.trim().toLowerCase();
+  if (v === "yes" || v === "true" || v === "active") return true;
+  if (v === "no" || v === "false" || v === "none" || v === "renounced") {
+    return false;
+  }
+  // A non-empty address-like string means the authority is still held.
+  return value.trim() !== "" ? true : null;
+}
+
 /* ------------------------------------------------------------------ */
 /* Transport                                                           */
 /* ------------------------------------------------------------------ */
@@ -127,14 +152,17 @@ export function parseWalletBalances(raw: unknown): WalletBalance[] {
   const balances = asArray(attrs.balances);
   return balances.map((entry) => {
     const b = asRecord(entry);
+    // Live payload (verified 2026-12-12): network / address / name /
+    // symbol / decimals / balance / value_usd. Fixtures use the
+    // network_id / token_* spellings; accept both.
     return {
-      networkId: str(b.network_id) ?? "solana",
-      tokenAddress: str(b.token_address) ?? "",
-      tokenName: str(b.token_name) ?? str(b.token_symbol) ?? "Unknown",
-      tokenSymbol: str(b.token_symbol) ?? "?",
-      tokenDecimals: num(b.token_decimals),
+      networkId: str(b.network) ?? str(b.network_id) ?? "solana",
+      tokenAddress: str(b.address) ?? str(b.token_address) ?? "",
+      tokenName:
+        str(b.name) ?? str(b.token_name) ?? str(b.symbol) ?? str(b.token_symbol) ?? "Unknown",
+      tokenSymbol: str(b.symbol) ?? str(b.token_symbol) ?? "?",
+      tokenDecimals: num(b.decimals) ?? num(b.token_decimals),
       balance: num(b.balance) ?? 0,
-      // Fixtures use value_usd; the live API may use balance_usd_value.
       valueUsd: num(b.value_usd) ?? num(b.balance_usd_value) ?? num(b.usd_value),
     };
   }).filter((b) => b.tokenAddress !== "");
@@ -143,10 +171,19 @@ export function parseWalletBalances(raw: unknown): WalletBalance[] {
 export function parseWalletPnl(raw: unknown): WalletPnl | null {
   const attrs = asRecord(asRecord(asRecord(raw).data).attributes);
   if (Object.keys(attrs).length === 0) return null;
+  // Live payload (verified 2026-12-12): total_realized_pnl_usd /
+  // total_unrealized_pnl_usd, no combined total — sum the components.
+  const realizedPnlUsd =
+    num(attrs.total_realized_pnl_usd) ?? num(attrs.realized_pnl_usd);
+  const unrealizedPnlUsd =
+    num(attrs.total_unrealized_pnl_usd) ?? num(attrs.unrealized_pnl_usd);
   return {
-    totalPnlUsd: num(attrs.total_pnl_usd) ?? num(attrs.pnl_usd),
-    realizedPnlUsd: num(attrs.realized_pnl_usd),
-    unrealizedPnlUsd: num(attrs.unrealized_pnl_usd),
+    totalPnlUsd:
+      num(attrs.total_pnl_usd) ??
+      num(attrs.pnl_usd) ??
+      sumNullable([realizedPnlUsd, unrealizedPnlUsd]),
+    realizedPnlUsd,
+    unrealizedPnlUsd,
   };
 }
 
@@ -174,7 +211,6 @@ export function parseTokenPools(raw: unknown): TokenPool[] {
 export function parseTokenInfo(raw: unknown): TokenInfo | null {
   const attrs = asRecord(asRecord(asRecord(raw).data).attributes);
   if (Object.keys(attrs).length === 0) return null;
-  const authorityKnown = "mint_authority" in attrs || "freeze_authority" in attrs;
   return {
     address: str(attrs.address) ?? "",
     name: str(attrs.name) ?? "Unknown",
@@ -189,26 +225,68 @@ export function parseTokenInfo(raw: unknown): TokenInfo | null {
     totalReserveUsd:
       num(attrs.total_reserve_in_usd) ?? num(attrs.total_reserve_usd),
     volume24hUsd: volumeH24(attrs.volume_usd),
-    mintAuthority: str(attrs.mint_authority),
-    freezeAuthority: str(attrs.freeze_authority),
-    authorityKnown,
+    // Live values are "yes"/"no" strings; absent fields stay unknown.
+    mintAuthorityActive:
+      "mint_authority" in attrs ? authorityActive(attrs.mint_authority) : null,
+    freezeAuthorityActive:
+      "freeze_authority" in attrs
+        ? authorityActive(attrs.freeze_authority)
+        : null,
   };
 }
 
 export function parseTopHolders(raw: unknown): TopHolder[] {
-  return asArray(asRecord(raw).data).map((entry) => {
+  const data = asRecord(raw).data;
+  // Live payload (verified 2026-12-12): data is a single object whose
+  // attributes.holders[] carries rank/address/amount/percentage/value.
+  // Fixtures use data[] with attributes per holder; accept both.
+  const liveHolders = asArray(
+    asRecord(asRecord(data).attributes).holders,
+  );
+  if (liveHolders.length > 0) {
+    return liveHolders.map((entry) => {
+      const h = asRecord(entry);
+      return {
+        address: str(h.address) ?? "",
+        balance: num(h.amount) ?? num(h.balance),
+        percentage: num(h.percentage),
+        valueUsd: num(h.value) ?? num(h.value_usd),
+      };
+    });
+  }
+  return asArray(data).map((entry) => {
     const attrs = asRecord(asRecord(entry).attributes);
     return {
       address: str(attrs.address) ?? "",
-      balance: num(attrs.balance),
+      balance: num(attrs.balance) ?? num(attrs.amount),
       percentage: num(attrs.percentage),
-      valueUsd: num(attrs.value_usd),
+      valueUsd: num(attrs.value_usd) ?? num(attrs.value),
     };
   });
 }
 
 export function parseTopTraders(raw: unknown): TopTrader[] {
-  return asArray(asRecord(raw).data).map((entry) => {
+  const data = asRecord(raw).data;
+  // Live payload (verified 2026-12-12): data.attributes.traders[] with
+  // realized/unrealized PnL, total_buy/sell_count and total_buy/sell_usd.
+  // Fixtures use data[] with pnl_usd/volume_usd/buys/sells; accept both.
+  const liveTraders = asArray(asRecord(asRecord(data).attributes).traders);
+  if (liveTraders.length > 0) {
+    return liveTraders.map((entry) => {
+      const t = asRecord(entry);
+      return {
+        address: str(t.address) ?? "",
+        pnlUsd: sumNullable([
+          num(t.realized_pnl_usd),
+          num(t.unrealized_pnl_usd),
+        ]),
+        volumeUsd: sumNullable([num(t.total_buy_usd), num(t.total_sell_usd)]),
+        buys: num(t.total_buy_count),
+        sells: num(t.total_sell_count),
+      };
+    });
+  }
+  return asArray(data).map((entry) => {
     const attrs = asRecord(asRecord(entry).attributes);
     return {
       address: str(attrs.address) ?? "",

@@ -145,9 +145,9 @@ export default function ExitGuard({ initial, demoAddress, demoMode }: Props) {
             {result.totals.skippedCount > 0 && (
               <p className="hint">
                 Totals cover the {result.totals.scannedCount} scanned
-                position(s) only. {result.totals.skippedCount} smaller priced
-                position(s) ({formatUsd(result.totals.unscannedBookValueUsd)}{" "}
-                book) are listed below unscanned; all-priced book value is{" "}
+                position(s) only. {result.totals.skippedCount} position(s)
+                beyond the scan budget ({formatUsd(result.totals.unscannedBookValueUsd)}{" "}
+                priced book) are listed below unscanned; all-priced book value is{" "}
                 {formatUsd(result.totals.bookValueUsd)}.
               </p>
             )}

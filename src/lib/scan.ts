@@ -74,7 +74,7 @@ export interface ScanResult {
     unpricedCount: number;
     /** Positions that got a full market-structure scan this run. */
     scannedCount: number;
-    /** Priced positions beyond the scan limit (book value only). */
+    /** Positions beyond the scan limits, listed unscanned. */
     skippedCount: number;
   };
 }
@@ -82,17 +82,21 @@ export interface ScanResult {
 /**
  * Scan budget: balances can return up to 50 positions and a full scan is
  * 4 calls per position. Cap full scans at the top positions by book value
- * (plus every unpriced position — those are the risky ones — and native
- * SOL, which costs no calls). Worst case stays far under the Analyst
- * plan's 500 RPM.
+ * plus a capped slice of unpriced positions (the risky ones; a real
+ * wallet checked 2026-12-12 carried 21 unpriced of 50 returned, which
+ * uncapped would mean 144 calls and a slow scan) and native SOL, which
+ * costs no calls. Worst case is (15 + 10) x 4 = 100 calls, far under the
+ * Analyst plan's 500 RPM.
  */
 export const MAX_SCANNED_POSITIONS = 15;
+export const MAX_UNPRICED_SCANNED_POSITIONS = 10;
 /** Max CoinGecko requests in flight during a scan. */
-export const SCAN_CONCURRENCY = 5;
+export const SCAN_CONCURRENCY = 10;
 
 export function selectScanPositions(
   balances: WalletBalance[],
   limit: number = MAX_SCANNED_POSITIONS,
+  unpricedLimit: number = MAX_UNPRICED_SCANNED_POSITIONS,
 ): { toScan: WalletBalance[]; skipped: WalletBalance[] } {
   const native = balances.filter((b) => isNativeSolMint(b.tokenAddress));
   const unpriced = balances.filter(
@@ -102,8 +106,12 @@ export function selectScanPositions(
     .filter((b) => !isNativeSolMint(b.tokenAddress) && b.valueUsd !== null)
     .sort((a, b) => (b.valueUsd ?? 0) - (a.valueUsd ?? 0));
   return {
-    toScan: [...native, ...priced.slice(0, limit), ...unpriced],
-    skipped: priced.slice(limit),
+    toScan: [
+      ...native,
+      ...priced.slice(0, limit),
+      ...unpriced.slice(0, unpricedLimit),
+    ],
+    skipped: [...priced.slice(limit), ...unpriced.slice(unpricedLimit)],
   };
 }
 
@@ -201,7 +209,7 @@ export async function scanWallet(
   if (skipped.length > 0) {
     log(
       "info",
-      `Scanning ${toScan.length} of ${balances.length} position(s) (top ${MAX_SCANNED_POSITIONS} by book value, plus unpriced and native SOL); ${skipped.length} smaller priced position(s) listed unscanned to stay within API limits.`,
+      `Scanning ${toScan.length} of ${balances.length} position(s) (top ${MAX_SCANNED_POSITIONS} by book value, up to ${MAX_UNPRICED_SCANNED_POSITIONS} unpriced, plus native SOL); ${skipped.length} position(s) listed unscanned to stay within API limits.`,
     );
   }
 
@@ -230,7 +238,7 @@ export async function scanWallet(
       priceUsd: derivedPriceUsd(balance),
       estimate: estimateNotScanned(balance.valueUsd),
       alert: false,
-      verdict: "Not scanned (outside the scan limit by book value).",
+      verdict: "Not scanned (outside the scan budget for this run).",
     })),
   ];
 
@@ -322,16 +330,8 @@ async function scanPosition(
     topHolderPercentages: holders
       .map((h) => h.percentage)
       .filter((pct): pct is number => pct !== null),
-    mintAuthorityActive: info
-      ? info.authorityKnown
-        ? info.mintAuthority !== null
-        : null
-      : null,
-    freezeAuthorityActive: info
-      ? info.authorityKnown
-        ? info.freezeAuthority !== null
-        : null
-      : null,
+    mintAuthorityActive: info ? info.mintAuthorityActive : null,
+    freezeAuthorityActive: info ? info.freezeAuthorityActive : null,
     whaleNetSellRatio: whaleNetSellRatio(traders),
   });
 

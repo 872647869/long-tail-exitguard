@@ -41,8 +41,8 @@ Never commit a real key. `.env.local` is git-ignored; `.env.example`
 (and its identical copy `env.example`) contains only a placeholder.
 
 Scans are budgeted: full market-structure checks run for the top 15
-positions by book value plus every unpriced position, with at most 5
-CoinGecko requests in flight; smaller priced positions are listed
+positions by book value plus up to 10 unpriced positions, with at most 10
+CoinGecko requests in flight; positions beyond the budget are listed
 unscanned. Headline book and realizable totals cover the same scanned
 positions only, with the unscanned tail's book value reported separately,
 so the exit discount is never overstated by mismatched coverage. Native
@@ -110,7 +110,8 @@ in the UI and is never presented as live.
 
 ## Roadmap to submission
 
-- Dec 13: wire the real CoinGecko Analyst key, verify live response shapes,
-  tune parsers against real wallets.
+- Dec 12: real CoinGecko Analyst key wired; live response shapes verified
+  and parsers tuned against a real long-tail wallet (50 positions returned,
+  16 scanned, 11 alerts).
 - Dec 14: Phantom connect + unsigned Jupiter exit transaction preparation.
 - Dec 15: polish, demo video, submit.
