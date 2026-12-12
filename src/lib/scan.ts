@@ -38,10 +38,23 @@ export interface HoldingRow {
   symbol: string;
   name: string;
   balance: number;
+  /** Token decimals from balances; needed to size a Jupiter exit. */
+  decimals: number | null;
   priceUsd: number | null;
   estimate: ExitEstimate;
   alert: boolean;
   verdict: string;
+}
+
+/** One position breaching the user's policy line on this scan. */
+export interface AlertEntry {
+  tokenAddress: string;
+  symbol: string;
+  /** Policy verdict sentence, e.g. "FROGGY: realizable 23.6% of book …". */
+  message: string;
+  bookValueUsd: number | null;
+  realizableUsd: number | null;
+  exitDiscountPct: number | null;
 }
 
 export interface DecisionEntry {
@@ -60,6 +73,8 @@ export interface ScanResult {
   policyDescription: string;
   pnl: WalletPnl | null;
   holdings: HoldingRow[];
+  /** Positions breaching the policy line, riskiest first. */
+  alerts: AlertEntry[];
   decisions: DecisionEntry[];
   totals: {
     /** Book value of every priced position, scanned or not. */
@@ -177,6 +192,25 @@ export function summarizeTotals(
   };
 }
 
+/**
+ * Strategy alerts for one scan: every scanned position whose verdict
+ * breached the policy line (including unpriced positions, whose exit
+ * value is unverifiable). Unscanned positions never alert — no verdict
+ * was computed for them. Deterministic; same input, same alerts.
+ */
+export function collectAlerts(holdings: HoldingRow[]): AlertEntry[] {
+  return holdings
+    .filter((h) => h.alert)
+    .map((h) => ({
+      tokenAddress: h.tokenAddress,
+      symbol: h.symbol,
+      message: h.verdict,
+      bookValueUsd: h.estimate.bookValueUsd,
+      realizableUsd: h.estimate.realizableUsd,
+      exitDiscountPct: h.estimate.exitDiscountPct,
+    }));
+}
+
 export async function scanWallet(
   address: string,
   policyText: string,
@@ -241,6 +275,7 @@ export async function scanWallet(
       symbol: balance.tokenSymbol,
       name: balance.tokenName,
       balance: balance.balance,
+      decimals: balance.tokenDecimals,
       priceUsd: derivedPriceUsd(balance),
       estimate: estimateNotScanned(balance.valueUsd),
       alert: false,
@@ -263,6 +298,15 @@ export async function scanWallet(
     skipped.length,
   );
 
+  const alerts = collectAlerts(holdings);
+  if (alerts.length > 0) {
+    log(
+      "alert",
+      `Policy alert: ${alerts.length} position(s) breach your line (${describePolicy(policy)}): ${alerts.map((a) => a.symbol).join(", ")}. Prepare an unsigned Jupiter exit from the holdings table; signing stays with you.`,
+      [ENDPOINTS.walletBalances(address)],
+    );
+  }
+
   log(
     totals.alertCount > 0 ? "alert" : "scan",
     `Scan complete: scanned book ${formatUsd(totals.scannedBookValueUsd)}, estimated realizable ${formatUsd(totals.realizableUsd)} across scanned positions; ${totals.alertCount} alert(s), ${totals.unpricedCount} unpriced${totals.skippedCount > 0 ? `, ${totals.skippedCount} unscanned (${formatUsd(totals.unscannedBookValueUsd)} book, excluded from both totals above; all-priced book ${formatUsd(totals.bookValueUsd)})` : ""}. Exit values are ExitGuard estimates, not quotes.`,
@@ -276,6 +320,7 @@ export async function scanWallet(
     policyDescription: describePolicy(policy),
     pnl,
     holdings,
+    alerts,
     decisions,
     totals,
   };
@@ -314,6 +359,7 @@ async function scanPosition(
       symbol: balance.tokenSymbol,
       name: balance.tokenName,
       balance: balance.balance,
+      decimals: balance.tokenDecimals,
       priceUsd: derivedPriceUsd(balance),
       estimate,
       alert: verdict.alert,
@@ -344,6 +390,7 @@ async function scanPosition(
       symbol: balance.tokenSymbol,
       name: balance.tokenName,
       balance: balance.balance,
+      decimals: balance.tokenDecimals,
       priceUsd: null,
       estimate,
       alert: verdict.alert,
@@ -391,6 +438,7 @@ async function scanPosition(
     symbol: balance.tokenSymbol,
     name: balance.tokenName,
     balance: balance.balance,
+    decimals: balance.tokenDecimals ?? info?.decimals ?? null,
     // Balances-derived price first; token info price only as fallback.
     priceUsd: derivedPriceUsd(balance) ?? info?.priceUsd ?? null,
     estimate,

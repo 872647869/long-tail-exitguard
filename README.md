@@ -28,7 +28,8 @@ Scripts:
 
 - `npm run dev` — development server
 - `npm run build` / `npm start` — production build and serve
-- `npm test` — unit tests (exit model, policy parser, CoinGecko parsers)
+- `npm test` — unit tests (exit model, policy parser + strategy alerts,
+  CoinGecko parsers, Jupiter quote parsing / exit sizing, base58)
 - `npm run typecheck` — TypeScript check
 
 ### Environment
@@ -41,7 +42,7 @@ Never commit a real key. `.env.local` is git-ignored; `.env.example`
 (and its identical copy `env.example`) contains only a placeholder.
 
 Scans are budgeted: full market-structure checks run for the top 15
-positions by book value plus up to 10 unpriced positions, with at most 10
+positions by book value plus up to 10 unpriced positions, with at most 20
 CoinGecko requests in flight; positions beyond the budget are listed
 unscanned. Headline book and realizable totals cover the same scanned
 positions only, with the unscanned tail's book value reported separately,
@@ -72,14 +73,25 @@ Market data by [CoinGecko](https://www.coingecko.com).
 
 ## How Solana is used
 
-- **Wallet**: read-only Solana address paste today; Phantom connect for the
-  user's own wallet (wiring in progress). ExitGuard only ever reads public
-  on-chain state via CoinGecko's Solana network data.
-- **Exit preparation**: when a position breaches the policy line, ExitGuard
-  prepares an unsigned Jupiter swap transaction (token → SOL/USDC) sized to
-  the position. The user reviews and signs it in Phantom. ExitGuard cannot
-  move funds.
-- **No custody**: no private keys are requested, stored, or used.
+- **Wallet connect**: Phantom connect via the injected provider
+  (`window.phantom.solana`), read-only — it reveals the public address,
+  auto-fills the scan, and never requests a signature on connect. A
+  read-only address paste works without Phantom installed. Market data
+  itself comes from CoinGecko's Solana network data (above).
+- **Strategy alerts**: every scan evaluates each position against the
+  user's one-sentence policy. Breaching positions raise an in-app alert
+  banner and explicit `Policy alert` entries in the decision log, each
+  citing the CoinGecko endpoints behind the verdict.
+- **Exit preparation (Jupiter)**: for an alerted (or any selected)
+  position, ExitGuard quotes the full position into SOL on the Jupiter
+  Swap API (lite tier, `lite-api.jup.ag`, no key, called from the browser)
+  and builds the **unsigned** swap transaction for the user's public key,
+  sized from the balance and token decimals in the CoinGecko payload.
+  The UI shows input amount, expected SOL out, minimum out at 1% slippage,
+  Jupiter price impact and route before anything is signed.
+- **User signing only**: signing happens solely when the user clicks
+  "Review & sign in Phantom" and approves in Phantom's own screen.
+  ExitGuard never holds keys, never signs, and cannot move funds.
 
 ## The exit model (our estimate)
 
@@ -113,5 +125,7 @@ in the UI and is never presented as live.
 - Dec 12: real CoinGecko Analyst key wired; live response shapes verified
   and parsers tuned against a real long-tail wallet (50 positions returned,
   16 scanned, 11 alerts).
-- Dec 14: Phantom connect + unsigned Jupiter exit transaction preparation.
+- Dec 12 (ahead of schedule): Phantom connect, strategy alert banner, and
+  unsigned Jupiter exit preparation (quote verified live against a real
+  long-tail wallet; transaction build runs in the browser).
 - Dec 15: polish, demo video, submit.

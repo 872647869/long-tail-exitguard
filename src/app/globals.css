@@ -113,3 +113,21 @@ tr.alert-row td { background: rgba(255, 107, 107, 0.05); }
 
 footer { margin-top: 28px; color: var(--muted); font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
 .error { color: var(--danger); margin-top: 12px; }
+
+button.small { padding: 6px 12px; font-size: 13px; white-space: nowrap; }
+
+.alert-banner { border-color: #8c2b2b; background: #1d1216; }
+.alert-banner h2 { color: var(--danger); }
+.alert-list { margin: 10px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+
+.exit-panel {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  background: var(--panel-2);
+  padding: 14px 16px;
+  margin-top: 14px;
+}
+.exit-panel h3 { margin: 0 0 8px; font-size: 15px; }
+.exit-facts { margin: 0 0 10px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.exit-panel .hint { margin-bottom: 10px; }
