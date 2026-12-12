@@ -119,10 +119,16 @@ export function whaleNetSellRatio(
 }
 
 /**
- * Native SOL: the chain's base asset. There are no pools, holders or
- * authorities to check — it exits at book value by definition.
+ * Cash-like assets (native SOL, canonical dollar stablecoins): no pool,
+ * holder or authority checks apply — they exit at book value by
+ * definition. Applying long-tail penalties to them would be a modeling
+ * error, not caution (it priced real USDC at ~64% of book live).
  */
-export function estimateNativeSol(bookValueUsd: number | null): ExitEstimate {
+function estimateCashLike(
+  bookValueUsd: number | null,
+  label: string,
+  reason: string,
+): ExitEstimate {
   if (bookValueUsd === null) {
     return {
       priced: false,
@@ -135,8 +141,8 @@ export function estimateNativeSol(bookValueUsd: number | null): ExitEstimate {
       volume24hUsd: 0,
       top10ConcentrationPct: null,
       penalties: [],
-      badges: ["Native SOL", "Unpriced"],
-      reason: "Native SOL, but CoinGecko returned no USD value for it.",
+      badges: [label, "Unpriced"],
+      reason: `${label}, but CoinGecko returned no USD value for it.`,
     };
   }
   const book = Math.max(0, bookValueUsd);
@@ -151,9 +157,34 @@ export function estimateNativeSol(bookValueUsd: number | null): ExitEstimate {
     volume24hUsd: 0,
     top10ConcentrationPct: null,
     penalties: [],
-    badges: ["Native SOL", "Liquid"],
-    reason: "Native SOL is the base asset — exits at book value, no pool checks needed.",
+    badges: [label, "Liquid"],
+    reason,
   };
+}
+
+/** Native SOL: the chain's base asset — exits at book value. */
+export function estimateNativeSol(bookValueUsd: number | null): ExitEstimate {
+  return estimateCashLike(
+    bookValueUsd,
+    "Native SOL",
+    "Native SOL is the base asset — exits at book value, no pool checks needed.",
+  );
+}
+
+/**
+ * Canonical dollar stablecoin (USDC/USDT by mint, not by symbol):
+ * dollar-redeemable, deepest pools on Solana — exits at book value.
+ * Holder-concentration and whale-selling penalties do not apply.
+ */
+export function estimateStablecoin(
+  bookValueUsd: number | null,
+  symbol: string,
+): ExitEstimate {
+  return estimateCashLike(
+    bookValueUsd,
+    "Stablecoin",
+    `${symbol} is a canonical dollar stablecoin — exits at book value, no pool checks needed.`,
+  );
 }
 
 /**

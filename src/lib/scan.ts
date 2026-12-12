@@ -16,12 +16,14 @@ import {
   getWalletPnl,
   isDemoMode,
   isNativeSolMint,
+  isStablecoinMint,
 } from "./coingecko/client";
 import type { WalletBalance, WalletPnl } from "./coingecko/types";
 import {
   estimateExit,
   estimateNativeSol,
   estimateNotScanned,
+  estimateStablecoin,
   whaleNetSellRatio,
   type ExitEstimate,
 } from "./exit-model";
@@ -131,16 +133,21 @@ export function selectScanPositions(
   limit: number = MAX_SCANNED_POSITIONS,
   unpricedLimit: number = MAX_UNPRICED_SCANNED_POSITIONS,
 ): { toScan: WalletBalance[]; skipped: WalletBalance[] } {
-  const native = balances.filter((b) => isNativeSolMint(b.tokenAddress));
-  const unpriced = balances.filter(
-    (b) => !isNativeSolMint(b.tokenAddress) && b.valueUsd === null,
+  // Cash-like positions (native SOL, canonical stablecoins) cost no API
+  // calls, so they are always scanned and never consume the priced limit.
+  const cashLike = balances.filter(
+    (b) => isNativeSolMint(b.tokenAddress) || isStablecoinMint(b.tokenAddress),
   );
-  const priced = balances
-    .filter((b) => !isNativeSolMint(b.tokenAddress) && b.valueUsd !== null)
+  const rest = balances.filter(
+    (b) => !isNativeSolMint(b.tokenAddress) && !isStablecoinMint(b.tokenAddress),
+  );
+  const unpriced = rest.filter((b) => b.valueUsd === null);
+  const priced = rest
+    .filter((b) => b.valueUsd !== null)
     .sort((a, b) => (b.valueUsd ?? 0) - (a.valueUsd ?? 0));
   return {
     toScan: [
-      ...native,
+      ...cashLike,
       ...priced.slice(0, limit),
       ...unpriced.slice(0, unpricedLimit),
     ],
@@ -278,7 +285,7 @@ export async function scanWallet(
   if (skipped.length > 0) {
     log(
       "info",
-      `Scanning ${toScan.length} of ${balances.length} position(s) (top ${MAX_SCANNED_POSITIONS} by book value, up to ${MAX_UNPRICED_SCANNED_POSITIONS} unpriced, plus native SOL); ${skipped.length} position(s) listed unscanned to stay within API limits.`,
+      `Scanning ${toScan.length} of ${balances.length} position(s) (top ${MAX_SCANNED_POSITIONS} by book value, up to ${MAX_UNPRICED_SCANNED_POSITIONS} unpriced, plus cash-like SOL/stablecoins); ${skipped.length} position(s) listed unscanned to stay within API limits.`,
     );
   }
 
@@ -393,6 +400,30 @@ async function scanPosition(
     log(
       verdict.alert ? "alert" : verdict.dust ? "info" : "position",
       `${balance.tokenSymbol}: native SOL, book ${formatUsd(estimate.bookValueUsd)}, realizable at book value. ${verdict.message}`,
+      [],
+    );
+    return {
+      tokenAddress: token,
+      symbol: balance.tokenSymbol,
+      name: balance.tokenName,
+      balance: balance.balance,
+      decimals: balance.tokenDecimals,
+      priceUsd: derivedPriceUsd(balance),
+      estimate,
+      alert: verdict.alert,
+      dust: verdict.dust,
+      verdict: verdict.message,
+    };
+  }
+
+  // Canonical stablecoin (by mint): cash-like, exits at book value.
+  // No pool/holder/trader calls; long-tail penalties would misprice it.
+  if (isStablecoinMint(token)) {
+    const estimate = estimateStablecoin(balance.valueUsd, balance.tokenSymbol);
+    const verdict = evaluatePolicy(balance.tokenSymbol, estimate, policy);
+    log(
+      verdict.alert ? "alert" : verdict.dust ? "info" : "position",
+      `${balance.tokenSymbol}: canonical stablecoin, book ${formatUsd(estimate.bookValueUsd)}, realizable at book value. ${verdict.message}`,
       [],
     );
     return {

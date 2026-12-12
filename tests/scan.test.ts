@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { NATIVE_SOL_MINT } from "../src/lib/coingecko/client";
+import {
+  isStablecoinMint,
+  NATIVE_SOL_MINT,
+} from "../src/lib/coingecko/client";
 import { DEMO_WALLET_ADDRESS, TOKEN } from "../src/lib/coingecko/fixtures";
 import type { WalletBalance } from "../src/lib/coingecko/types";
 import {
@@ -64,6 +67,28 @@ describe("scan position selection", () => {
     assert.ok(skipped.some((b) => b.tokenAddress === "dust20"));
     // Hard ceiling: 25 non-native positions x 4 endpoints = 100 calls.
     assert.ok(toScan.length * 4 <= 100);
+  });
+
+  it("always scans canonical stablecoins without consuming the priced limit", () => {
+    const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+    const USDT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
+    // Lookalike: same symbol, different mint — must NOT be exempt.
+    const lookalike = balance("FakeUsdcMint1111111111111111111111111111", 5);
+    lookalike.tokenSymbol = "USDC";
+    const balances: WalletBalance[] = [
+      balance(USDC, 3), // tiny stablecoin still scanned (free)
+      balance(USDT, 2),
+      lookalike,
+      ...Array.from({ length: 20 }, (_, i) => balance(`token${i}`, 1000 - i)),
+    ];
+    const { toScan, skipped } = selectScanPositions(balances, 15);
+    assert.ok(isStablecoinMint(USDC) && isStablecoinMint(USDT));
+    assert.ok(!isStablecoinMint(lookalike.tokenAddress));
+    assert.ok(toScan.some((b) => b.tokenAddress === USDC));
+    assert.ok(toScan.some((b) => b.tokenAddress === USDT));
+    // Priced limit still applies to the rest: lookalike is smallest, skipped.
+    assert.equal(toScan.length, 2 + 15);
+    assert.ok(skipped.some((b) => b.tokenAddress === lookalike.tokenAddress));
   });
 
   it("scans everything when under the limit", () => {

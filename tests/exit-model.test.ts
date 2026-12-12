@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 import {
   constantProductProceeds,
   estimateExit,
+  estimateNativeSol,
+  estimateStablecoin,
   stagedSellProceeds,
   whaleNetSellRatio,
   type ExitModelInput,
@@ -149,5 +151,31 @@ describe("estimateExit", () => {
 
   it("is deterministic", () => {
     assert.deepEqual(estimateExit(illiquid), estimateExit(illiquid));
+  });
+});
+
+describe("cash-like estimates (native SOL, stablecoins)", () => {
+  it("prices canonical stablecoins at book value with no penalties", () => {
+    const est = estimateStablecoin(50.96, "USDC");
+    assert.equal(est.priced, true);
+    assert.equal(est.realizableUsd, 50.96);
+    assert.equal(est.exitDiscountPct, 0);
+    assert.deepEqual(est.penalties, []);
+    assert.ok(est.badges.includes("Stablecoin"));
+    assert.ok(est.badges.includes("Liquid"));
+  });
+
+  it("keeps native SOL at book value", () => {
+    const est = estimateNativeSol(128.96);
+    assert.equal(est.realizableUsd, 128.96);
+    assert.equal(est.exitDiscountPct, 0);
+    assert.ok(est.badges.includes("Native SOL"));
+  });
+
+  it("degrades to unpriced when CoinGecko gives no USD value", () => {
+    const est = estimateStablecoin(null, "USDT");
+    assert.equal(est.priced, false);
+    assert.equal(est.realizableUsd, null);
+    assert.ok(est.badges.includes("Unpriced"));
   });
 });

@@ -33,11 +33,13 @@ Phantom to guard yours.
 ## Screenshots
 
 Live scan of the example long-tail wallet (real CoinGecko Onchain data,
-2026-12-12): book value $370.19 across scanned positions, estimated
-realizable exit value ~$292. Screenshots predate the dust materiality
-floor: with the default $10 floor, the wallet's 14 sub-$10 positions
-(combined book ~$40) are grouped as dust and the two material
-positions sit above the 70% policy line.
+2026-12-12): book value ~$1,671 across scanned positions, estimated
+realizable exit value ~$1,090. At the default policy (alert below 70%
+of book, ignore sub-$10 dust) four positions breach — the largest,
+~$884 book, realizes an estimated 67% of book, and an ~$482 position
+only 47% — while 10 dust positions (~$25 combined) are grouped under
+the materiality floor instead of alerting. Native SOL and canonical
+USDC/USDT exit at book value.
 
 ![Wallet, one-sentence policy and alert banner](docs/screenshots/01-policy-and-alerts.png)
 
@@ -182,5 +184,10 @@ in the UI and is never presented as live.
 - Dec 12: simulated-judge optimization round — watch mode (interval
   re-scans, breach diffing, watch log, notifications), dust materiality
   floor (default $10), partial exits (25/50/100% Jupiter quotes with
-  per-slice price impact), MIT LICENSE. 71 unit tests.
+  per-slice price impact), MIT LICENSE.
+- Dec 12: example wallet swapped for one with genuine material breaches
+  at the default policy (the previous wallet's alerts were all sub-$10
+  dust once the floor shipped); canonical USDC/USDT now priced cash-like
+  at book value (long-tail penalties had mispriced real USDC at ~64%);
+  README screenshots re-captured on the current UI. 75 unit tests.
 - Next: demo video, final submission (deadline 2026-12-16 07:59 Beijing).

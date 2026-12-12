@@ -37,10 +37,14 @@ export { DEMO_WALLET_ADDRESS };
  * instead of the fixture address, which is not a real wallet and errors
  * against the live API). Read-only public on-chain data; the UI labels it
  * as an example and invites pasting your own address or connecting Phantom.
- * Verified 2026-12-12: 50 positions returned by balances, 11 policy alerts.
+ * Verified 2026-12-12: ~$1,671 scanned book, ~$1,090 estimated realizable,
+ * material policy breaches at the default 70% line / $10 floor (largest:
+ * an ~$482 position at ~47% of book). The previous example wallet's
+ * alerts were all sub-$10 dust once the materiality floor shipped, so it
+ * no longer demonstrated a genuine breach.
  */
 export const EXAMPLE_WALLET_ADDRESS =
-  "DcgVuxrYHCZQUtLgYSddqL12FKYa2qnWcGGyb1H79thc";
+  "orcACRJYTFjTeo2pV8TfYRTpmqfoYgbVi9GeANXTCc8";
 
 /**
  * Native SOL mint (the system program address CoinGecko reports for the
@@ -52,6 +56,24 @@ export const NATIVE_SOL_MINT = "11111111111111111111111111111111";
 
 export function isNativeSolMint(tokenAddress: string): boolean {
   return tokenAddress === NATIVE_SOL_MINT;
+}
+
+/**
+ * Canonical dollar stablecoins (Circle USDC, Tether USDT). These are
+ * cash-like: dollar-redeemable with the deepest pools on Solana, so they
+ * exit at book value. The long-tail risk penalties (holder concentration,
+ * whale selling) are meaningless for them — applied naively they priced
+ * real USDC at ~64% of book in a live scan, which is simply wrong.
+ * Lookalike tokens with the same symbol but a different mint are NOT
+ * exempt and get the full market-structure scan.
+ */
+export const STABLECOIN_MINTS: ReadonlySet<string> = new Set([
+  "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", // USDC
+  "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", // USDT
+]);
+
+export function isStablecoinMint(tokenAddress: string): boolean {
+  return STABLECOIN_MINTS.has(tokenAddress);
 }
 
 const BASE_URL = "https://pro-api.coingecko.com/api/v3";

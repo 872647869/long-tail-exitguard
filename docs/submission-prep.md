@@ -20,7 +20,7 @@ Updated 2026-12-12 late evening after simulated-judge round.
       errored against the live API — simulated-judge round's top fix.)
 - [x] README screenshots: 4 real captures in `docs/screenshots/`, embedded
       in README (policy+alerts, holdings, decision log, Jupiter panel)
-- [x] Tests/typecheck/build green (71 tests)
+- [x] Tests/typecheck/build green (75 tests)
 - [x] Submission text + video script drafted (below)
 - [x] Simulated-judge optimization round (Dec 12 late): watch mode
       (1/5/15-min in-tab re-scans, breach diffing + banner highlight,
@@ -30,6 +30,21 @@ Updated 2026-12-12 late evening after simulated-judge round.
       grouped in banner/log, unpriced still alerts); partial exits
       (25/50/100% Jupiter quotes, per-slice SOL out + price impact,
       unsigned tx rebuilt per chosen size); MIT LICENSE added
+- [x] Example wallet swapped (Dec 12 night): the old wallet had 0
+      material alerts under the $10 floor (all 11 were dust). New
+      example orcACRJYTFjTeo2pV8TfYRTpmqfoYgbVi9GeANXTCc8, found via
+      top-holders/traders of long-tail tokens + full scans: scanned
+      book ~$1,671, realizable ~$1,090, 4 alerts at default policy —
+      Aiyana ~$482 book at 47% of book, $BC ~$884 at 67% — plus 10
+      dust positions (~$25) grouped. Red banner shows on load, no
+      threshold tricks.
+- [x] Canonical USDC/USDT priced cash-like at book value (by mint, not
+      symbol): long-tail penalties had mispriced real USDC at ~64% of
+      book in the new example wallet's first scan. Lookalike mints
+      still get the full scan. Tests 75 green.
+- [x] README screenshots re-captured on current UI (watch mode, dust
+      grouping, partial-exit sizes, red alert banner) with the new
+      example wallet
 
 ## Remaining — needs the user
 
@@ -47,11 +62,11 @@ Updated 2026-12-12 late evening after simulated-judge round.
 
 ## Screenshot capture notes (for re-capture if UI changes)
 
-Note: current screenshots predate the watch-mode / dust-floor /
-partial-exit UI (Dec 12 late). Re-capture if time permits before
-submitting — especially the exit panel with size selector.
+Current screenshots re-captured 2026-12-12 night on the current UI
+(watch mode, dust floor, partial exits, red alert banner) with the new
+example wallet. Re-capture again only if the UI changes before submit.
 
-Captured 2026-12-12 from the local production build with live data
+Captured from the local production build with live data
 (example wallet scan; Jupiter quote/tx from lite-api.jup.ag) via headless
 Chrome + CDP. Sandbox Chrome has no direct egress and the egress proxy
 MITMs TLS with a CA Chrome lacks, so capture used a local CONNECT-chain
@@ -59,28 +74,28 @@ proxy + `--ignore-certificate-errors` in the screenshot browser only;
 app code and data are untouched. On a normal machine: open the live demo,
 wait for the auto-scan, screenshot (1) top of page, (2) holdings table,
 (3) decision log, (4) click Prepare exit on a tradable alert row
-(e.g. ROOD — several top alerts are genuinely not tradable on Jupiter,
-which the UI now explains) and screenshot the unsigned-exit panel.
+(some illiquid alerts may genuinely have no Jupiter route, which the
+UI explains) and screenshot the unsigned-exit panel.
 
 ## Demo video script (≤3:00)
 
-- 0:00–0:20 Hook with live numbers: "This wallet shows $370 book value.
-  ExitGuard estimates about $292 actually exits — the two real
-  positions lose 15–24% to impact and risk, and 14 dust bags totaling
-  $40 are grouped below the materiality floor instead of crying wolf."
+- 0:00–0:20 Hook with live numbers, red banner already on screen:
+  "This wallet shows about $1,671 book value. ExitGuard estimates only
+  about $1,090 actually exits. Four positions breach the 70% policy
+  line — the biggest, $884 on paper, realizes about 67 cents on the
+  dollar, and this $482 bag only 47 — while 10 dust bags totaling $25
+  are grouped below the materiality floor instead of crying wolf."
   (Re-check numbers at record time; the demo auto-scans the example
-  wallet on load. Verified 2026-12-12: with the $10 floor the example
-  wallet has 0 material alerts — its previous 11 alerts were all dust.
-  To show a red breach banner on camera, lower the floor to $0 live or
-  tighten the policy sentence to 80% — peanie at ~76% of book then
-  breaches.)
+  wallet on load and the breach banner shows at the default policy —
+  no live threshold changes needed.)
 - 0:20–0:45 The scan: CoinGecko Onchain balances, pools, top holders,
   top traders per position; totals cover scanned positions only, the
   unscanned tail is reported separately — no overstated discount.
-- 0:45–1:25 Walk the table: liquid SOL exits at book; illiquid rows show
-  70–98% exit discounts with the dominant reason named (thin volume,
-  holder concentration, mint authority, whale selling). Point at the
-  dust line: "the $2 bags are grouped, not alerted — materiality floor."
+- 0:45–1:25 Walk the table: SOL and USDC/USDT exit at book; illiquid
+  rows show 33–53% exit discounts with the dominant reason named (thin
+  volume, holder concentration, whale selling, large vs pool). Point
+  at the dust line: "the $2 bags are grouped, not alerted —
+  materiality floor."
 - 1:25–1:55 One-sentence policy; alert banner; decision log cites the
   exact endpoints behind every number. No model-generated figures.
 - 1:55–2:20 Watch mode: toggle "Watch this wallet" (1-min interval for
