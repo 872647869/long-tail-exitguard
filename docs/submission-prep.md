@@ -1,86 +1,92 @@
 # ExitGuard — Long Tail submission prep
 
-Prepared 2026-12-12 (Asia/Shanghai). Deadline: 2026-12-16 07:59 Beijing.
-Plan remains: submit on the evening of 2026-12-15, keeping one night of buffer.
-Verified 2026-12-12: `npm test` — 35 tests, all passing.
+Deadline: 2026-12-16 07:59 Beijing. Plan: submit evening of 2026-12-15.
+Updated 2026-12-12 late evening after simulated-judge round.
 
-## Why this file exists
+## Status (done 2026-12-12)
 
-The product work is sequenced (real CoinGecko data when the Analyst key
-arrives, Phantom + unsigned Jupiter exit on Dec 14), but four submission
-artifacts were all parked on Dec 15: public GitHub repo, online demo link,
-README screenshots, and the ≤3-minute demo video. Any one of those can stall
-on an account, deploy, or upload problem. Front-load what does not need the
-key; leave only the key-dependent verification for when it arrives.
+- [x] Public GitHub repo: https://github.com/872647869/long-tail-exitguard
+      (`.env.local` git-ignored, `.env.example`/`env.example` placeholders)
+- [x] Live demo: https://long-tail-exitguard.vercel.app (key in Vercel
+      server-side env only, never in git)
+- [x] Analyst key wired; live response shapes verified; parsers tuned
+      against a real long-tail wallet (50 positions returned, 16 scanned)
+- [x] Phantom connect (read-only) + strategy alert banner + unsigned
+      Jupiter exit preparation (quote + tx build verified live in browser;
+      signing only via Phantom approval)
+- [x] First-visit experience: live demo auto-scans a real example wallet
+      on load (~8–10s), so judges see holdings/alerts/log with zero setup.
+      (Before this, landing was empty and the prefilled fixture address
+      errored against the live API — simulated-judge round's top fix.)
+- [x] README screenshots: 4 real captures in `docs/screenshots/`, embedded
+      in README (policy+alerts, holdings, decision log, Jupiter panel)
+- [x] Tests/typecheck/build green (52 tests)
+- [x] Submission text + video script drafted (below)
 
-## Checklist
+## Remaining — needs the user
 
-### Can be done now, without the key
-- [ ] Create the public GitHub repo and push (currently local git only,
-      HEAD `60ac6c4`). Confirm `.env.local` / real keys are not tracked;
-      `.env.example` and `env.example` contain placeholders only.
-- [ ] Deploy the demo-mode build to a public URL and smoke-test it logged
-      out. Demo mode must stay clearly labeled as fixture data.
-- [ ] Confirm the team X account handle to put on the submission.
-- [ ] Draft the submission text (below) and the video script (below).
-
-### Needs the Analyst key (applied 2026-12-12, awaiting email)
-- [ ] Verify live response shapes listed in `NOTES.md`: balances value
-      fields, PnL structure, top_traders fields, token-info mint/freeze
-      authority (Solana RPC fallback if absent).
-- [ ] Re-run tests + build against live data; scan 2–3 real wallets with
-      long-tail positions and sanity-check realizable values by hand.
-- [ ] Set the key only in the deployment's server-side env, never in git.
-
-### Dec 14–15
-- [ ] Phantom connect + unsigned Jupiter exit transaction preparation;
-      user reviews and signs — the agent never holds keys.
-- [ ] README: add 2–4 screenshots from real-data scans (see shot list).
-- [ ] Record and publish the ≤3-minute demo video (script below); check the
+- [ ] Manual Jupiter click-through in a real browser with Phantom:
+      connect, Prepare exit on a tradable position, confirm Phantom shows
+      the unsigned tx for review (do NOT need to sign; cancel is fine).
+      Everything up to the Phantom prompt is verified; the prompt itself
+      can only be checked with the real extension + wallet.
+- [ ] Record + publish ≤3-minute demo video (script below); check the
       public link plays logged out.
-- [ ] Final pass: online demo link, GitHub link, video link, X handle,
-      README install steps / `.env.example` / "How CoinGecko API is used" /
-      "How Solana is used", CoinGecko attribution visible in UI and README.
-- [ ] Submit on the evening of Dec 15; screenshot the confirmation.
+- [ ] Confirm team X handle for the submission form (@johncptiu?).
+- [ ] Optional: X build-in-public post linking demo + repo.
+- [ ] Submit on Superteam Earn (AI Agents track) evening of Dec 15;
+      screenshot the confirmation.
+- [ ] Optional: add a LICENSE file (none currently).
 
-## Screenshot shot list (2–4 for README)
-1. Portfolio overview: book value vs realizable exit value, demo/live badge.
-2. The illiquid position that triggers the alert, with exit discount and the
-   dominant-factor reason line.
-3. Policy line set in one sentence + agent decision log citing endpoints.
-4. Unsigned Jupiter exit transaction prepared for Phantom approval (Dec 14+).
+## Screenshot capture notes (for re-capture if UI changes)
+
+Captured 2026-12-12 from the local production build with live data
+(example wallet scan; Jupiter quote/tx from lite-api.jup.ag) via headless
+Chrome + CDP. Sandbox Chrome has no direct egress and the egress proxy
+MITMs TLS with a CA Chrome lacks, so capture used a local CONNECT-chain
+proxy + `--ignore-certificate-errors` in the screenshot browser only;
+app code and data are untouched. On a normal machine: open the live demo,
+wait for the auto-scan, screenshot (1) top of page, (2) holdings table,
+(3) decision log, (4) click Prepare exit on a tradable alert row
+(e.g. ROOD — several top alerts are genuinely not tradable on Jupiter,
+which the UI now explains) and screenshot the unsigned-exit panel.
 
 ## Demo video script (≤3:00)
-- 0:00–0:20 Hook: "Your wallet says $11,376. You can actually exit with
-  about $7,589. ExitGuard shows the difference before you need the money."
-  (Demo-fixture numbers re-verified 2026-12-12 after native SOL was added
-  to the fixture wallet; use live numbers once the key lands and keep demo
-  numbers labeled as demo.)
-- 0:20–0:50 Paste/connect a Solana wallet; scan runs on CoinGecko Onchain
-  data (balances, pools, top holders, top traders).
-- 0:50–1:40 Walk the positions: liquid SOL exits at book value; the illiquid
-  long-tail position shows a ~76% exit discount — pool depth, holder
-  concentration, whale selling, mint authority named as the reasons.
-- 1:40–2:15 Set the policy in one sentence; the agent alerts when realizable
-  value crosses the line, and the decision log cites the exact endpoints
-  behind every number. No model-generated figures.
-- 2:15–2:45 Breach → unsigned Jupiter exit transaction prepared → user
-  reviews and signs in Phantom. "The agent watches and computes. Signing
-  always stays with you."
-- 2:45–3:00 Close: what it is, GitHub + demo links, CoinGecko attribution.
+
+- 0:00–0:20 Hook with live numbers: "This wallet's book value is $370.
+  ExitGuard estimates you can actually exit with about $292 — and 9
+  positions breach the policy line." (Re-check numbers at record time;
+  the demo auto-scans the example wallet on load.)
+- 0:20–0:50 The scan: CoinGecko Onchain balances, pools, top holders,
+  top traders per position; totals cover scanned positions only, the
+  unscanned tail is reported separately — no overstated discount.
+- 0:50–1:40 Walk the table: liquid SOL exits at book; illiquid rows show
+  70–98% exit discounts with the dominant reason named (thin volume,
+  holder concentration, mint authority, whale selling).
+- 1:40–2:15 One-sentence policy; alert banner; decision log cites the
+  exact endpoints behind every number. No model-generated figures.
+- 2:15–2:45 Prepare exit → live Jupiter quote (expected out, price
+  impact, route) → unsigned transaction → user signs in Phantom.
+  "The agent watches and computes. Signing always stays with you."
+  Bonus beat: a not-tradable token — Jupiter has no route at all, which
+  is the exit risk made concrete.
+- 2:45–3:00 Close: demo + GitHub links, CoinGecko attribution.
 
 ## Submission text draft (fill brackets at submit time)
-ExitGuard Agent guards Solana long-tail holdings. It computes each
-position's realizable exit value — accounting for pool liquidity, sell price
-impact, holder concentration, whale selling, and mint/freeze authority —
-against its book value, using CoinGecko Onchain wallet, pool, top-holder and
-top-trader data as the core input. When realizable value falls below a policy
-line the user sets in one sentence, the agent alerts and prepares an unsigned
-Jupiter exit transaction for the user to approve in Phantom; it never holds
-keys and never signs. Every figure in the decision log is computed
-deterministically from cited API responses.
 
-- Live demo: [URL]
-- GitHub: [URL]
+ExitGuard Agent guards Solana long-tail holdings. It computes each
+position's realizable exit value — accounting for pool liquidity, sell
+price impact, holder concentration, whale selling, and mint/freeze
+authority — against its book value, using CoinGecko Onchain wallet, pool,
+top-holder and top-trader data as the core input. When realizable value
+falls below a policy line the user sets in one sentence, the agent alerts
+and prepares an unsigned Jupiter exit transaction for the user to approve
+in Phantom; it never holds keys and never signs. Every figure in the
+decision log is computed deterministically from cited API responses. The
+live demo opens with a real scan of an example long-tail wallet — no
+setup needed to evaluate.
+
+- Live demo: https://long-tail-exitguard.vercel.app
+- GitHub: https://github.com/872647869/long-tail-exitguard
 - Demo video: [URL]
 - Team X: [handle]

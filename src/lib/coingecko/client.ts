@@ -32,6 +32,17 @@ import type {
 export { DEMO_WALLET_ADDRESS };
 
 /**
+ * Real public long-tail wallet prefilled in live mode so a first-time
+ * visitor sees a genuine scan immediately instead of an empty page (and
+ * instead of the fixture address, which is not a real wallet and errors
+ * against the live API). Read-only public on-chain data; the UI labels it
+ * as an example and invites pasting your own address or connecting Phantom.
+ * Verified 2026-12-12: 50 positions returned by balances, 11 policy alerts.
+ */
+export const EXAMPLE_WALLET_ADDRESS =
+  "DcgVuxrYHCZQUtLgYSddqL12FKYa2qnWcGGyb1H79thc";
+
+/**
  * Native SOL mint (the system program address CoinGecko reports for the
  * chain's base asset). Native SOL has no pools/holders to check — it is
  * fully liquid by definition, so scans skip market-structure calls for it.

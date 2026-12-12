@@ -99,8 +99,8 @@ tr.alert-row td { background: rgba(255, 107, 107, 0.05); }
 .token-symbol { font-weight: 650; }
 .token-sub { color: var(--muted); font-size: 12px; font-family: var(--mono); }
 .range { color: var(--muted); font-size: 12px; }
-.reason { color: var(--muted); font-size: 13px; max-width: 320px; }
-.badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.reason { color: var(--muted); font-size: 13px; min-width: 165px; max-width: 260px; }
+.badges { display: flex; flex-wrap: wrap; gap: 4px; max-width: 190px; }
 .discount-high { color: var(--danger); font-weight: 650; }
 .discount-mid { color: var(--warn); font-weight: 600; }
 

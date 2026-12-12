@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   formatPct,
   formatTokenAmount,
@@ -32,7 +32,8 @@ const NATIVE_SOL_MINT = "11111111111111111111111111111111";
 
 interface Props {
   initial: ScanResult | null;
-  demoAddress: string;
+  /** Prefilled wallet: fixture address in demo mode, real example in live. */
+  initialAddress: string;
   demoMode: boolean;
 }
 
@@ -49,8 +50,8 @@ interface ExitState {
   error?: string;
 }
 
-export default function ExitGuard({ initial, demoAddress, demoMode }: Props) {
-  const [address, setAddress] = useState(demoAddress);
+export default function ExitGuard({ initial, initialAddress, demoMode }: Props) {
+  const [address, setAddress] = useState(initialAddress);
   const [policyText, setPolicyText] = useState(DEFAULT_POLICY_TEXT);
   const [thresholdPct, setThresholdPct] = useState(DEFAULT_THRESHOLD_PCT);
   const [result, setResult] = useState<ScanResult | null>(initial);
@@ -134,6 +135,20 @@ export default function ExitGuard({ initial, demoAddress, demoMode }: Props) {
       setLoading(false);
     }
   }
+
+  // Live mode has no server-rendered scan (it would block first paint for
+  // ~10s), so auto-scan the prefilled example wallet once on mount. The
+  // visitor sees a genuine live result within seconds instead of an empty
+  // page; pasting their own address and clicking Scan takes over from there.
+  const autoScannedRef = useRef(false);
+  useEffect(() => {
+    if (!initial && !autoScannedRef.current) {
+      autoScannedRef.current = true;
+      void runScan();
+    }
+    // Mount-only: runScan reads the initial address/policy state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /**
    * Quote the full position into SOL via Jupiter and build the UNSIGNED
@@ -271,8 +286,11 @@ export default function ExitGuard({ initial, demoAddress, demoMode }: Props) {
               placeholder="Alert me if realizable value drops below 70% of book value"
             />
           </label>
-          <label className="field">
-            Threshold % (fallback)
+          <label
+            className="field"
+            title="Fallback threshold, used only when the policy sentence is not recognized"
+          >
+            Threshold %
             <input
               type="number"
               min={0}
@@ -299,6 +317,25 @@ export default function ExitGuard({ initial, demoAddress, demoMode }: Props) {
             </button>
           )}
         </div>
+        {!demoMode && address === initialAddress && (
+          <p className="hint">
+            Prefilled with an example long-tail wallet so you can see a live
+            scan right away — paste your own address or connect Phantom to
+            guard yours.
+          </p>
+        )}
+        {loading && (
+          <p className="hint">
+            Scanning CoinGecko Onchain data — balances, pools, top holders,
+            top traders. Usually under 15 seconds.
+          </p>
+        )}
+        {result && !loading && address.trim() !== result.address && (
+          <p className="hint">
+            Showing the scan for {shortAddress(result.address)} — click Scan
+            wallet to scan the address above.
+          </p>
+        )}
         {phantomMissing && (
           <p className="hint">
             Phantom wallet not detected in this browser.{" "}
@@ -403,6 +440,14 @@ export default function ExitGuard({ initial, demoAddress, demoMode }: Props) {
                   </tr>
                 </thead>
                 <tbody>
+                  {result.holdings.length === 0 && (
+                    <tr>
+                      <td colSpan={9} className="hint">
+                        No positions returned for this wallet — it may be
+                        empty, or CoinGecko has no balances for it yet.
+                      </td>
+                    </tr>
+                  )}
                   {result.holdings.map((h) => {
                     const discount = h.estimate.exitDiscountPct;
                     const exit = exits[h.tokenAddress];
@@ -455,6 +500,8 @@ export default function ExitGuard({ initial, demoAddress, demoMode }: Props) {
                         <td>
                           {h.alert ? (
                             <span className="badge alert">ALERT</span>
+                          ) : h.estimate.badges.includes("Not scanned") ? (
+                            <span className="badge risk">Not scanned</span>
                           ) : (
                             <span className="badge ok">OK</span>
                           )}

@@ -64,6 +64,11 @@ export interface ExitEstimate {
 const MAX_TOTAL_PENALTY = 0.6;
 const TOP_POOLS = 3;
 
+/** Percent for reason copy; never renders a misleading "0.0%". */
+function pctCopy(pct: number): string {
+  return pct < 0.05 ? "under 0.1%" : `${pct.toFixed(1)}%`;
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
@@ -304,11 +309,11 @@ export function estimateExit(input: ExitModelInput): ExitEstimate {
   const dominantPenalty = [...penalties].sort((a, b) => b.fraction - a.fraction)[0];
   let reason: string;
   if (impactFraction >= 0.02 && impactFraction >= (dominantPenalty?.fraction ?? 0)) {
-    reason = `Position is ${(positionShare * 100).toFixed(1)}% of pool liquidity — selling moves the price against you.`;
+    reason = `Position is ${pctCopy(positionShare * 100)} of pool liquidity — selling moves the price against you.`;
   } else if (dominantPenalty && dominantPenalty.fraction >= 0.02) {
     switch (dominantPenalty.factor) {
       case "Top-10 holder concentration":
-        reason = `Top 10 holders control ${(top10ConcentrationPct ?? 0).toFixed(1)}% of supply — exit liquidity can vanish.`;
+        reason = `Top 10 holders control ${pctCopy(top10ConcentrationPct ?? 0)} of supply — exit liquidity can vanish.`;
         break;
       case "Mint authority not renounced":
         reason = "Mint authority not renounced — supply can be inflated.";
@@ -320,7 +325,7 @@ export function estimateExit(input: ExitModelInput): ExitEstimate {
         reason = "Top traders are net sellers — exit is into selling pressure.";
         break;
       case "Thin volume vs liquidity":
-        reason = `24h volume is only ${(volumeRatio * 100).toFixed(1)}% of pool liquidity — a full exit would take days.`;
+        reason = `24h volume is only ${pctCopy(volumeRatio * 100)} of pool liquidity — a full exit would take days.`;
         break;
       default:
         reason = `${dominantPenalty.factor} reduces realizable exit value.`;

@@ -11,8 +11,27 @@ Phantom.
 The agent watches and computes. Signing always stays with you: ExitGuard
 never holds keys and never signs transactions.
 
-Built for the Long Tail hackathon (Solana × CoinGecko). Submission deadline
-2026-12-16 07:59 Beijing time.
+Built for the Long Tail hackathon (Solana × CoinGecko), AI Agents track.
+
+**Live demo:** https://long-tail-exitguard.vercel.app — opens with a live
+scan of an example long-tail wallet; paste your own address or connect
+Phantom to guard yours.
+**Repo:** https://github.com/872647869/long-tail-exitguard
+
+## Screenshots
+
+Live scan of the example long-tail wallet (real CoinGecko Onchain data,
+2026-12-12): book value $370.19 across scanned positions, estimated
+realizable exit value ~$291, with the illiquid tail breaching the
+default policy line (realizable below 70% of book).
+
+![Wallet, one-sentence policy and alert banner](docs/screenshots/01-policy-and-alerts.png)
+
+![Holdings table: book value vs estimated realizable exit value, exit discount, risk badges](docs/screenshots/02-holdings-book-vs-realizable.png)
+
+![Agent decision log citing the exact CoinGecko endpoints behind every verdict](docs/screenshots/03-decision-log.png)
+
+![Unsigned Jupiter exit prepared: expected SOL out, price impact, route, awaiting user signature](docs/screenshots/04-jupiter-exit-panel.png)
 
 ## Setup
 
@@ -120,12 +139,15 @@ mid-liquidity MOONCAT, illiquid FROGGY (mint authority active, whales
 selling, triggers the alert), and unpriced DUSTPEPE. Demo data is labeled
 in the UI and is never presented as live.
 
-## Roadmap to submission
+## Status
 
 - Dec 12: real CoinGecko Analyst key wired; live response shapes verified
   and parsers tuned against a real long-tail wallet (50 positions returned,
-  16 scanned, 11 alerts).
+  16 scanned, 11 alerts). Public repo + live demo deployed.
 - Dec 12 (ahead of schedule): Phantom connect, strategy alert banner, and
   unsigned Jupiter exit preparation (quote verified live against a real
   long-tail wallet; transaction build runs in the browser).
-- Dec 15: polish, demo video, submit.
+- Dec 12: first-visit experience — the live demo auto-scans a real example
+  wallet on load, so the holdings table, alerts and decision log are
+  visible within seconds, no setup needed to evaluate.
+- Next: demo video, final submission (deadline 2026-12-16 07:59 Beijing).

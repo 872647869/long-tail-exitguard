@@ -146,6 +146,16 @@ async function jupiterFetch(
       asString(asRecord(body).error) ??
       asString(asRecord(body).message) ??
       `HTTP ${res.status}`;
+    // The common long-tail case: Jupiter cannot route the token at all.
+    // Say what that means instead of echoing a raw mint address — an
+    // untradable position is exactly the exit risk ExitGuard flagged.
+    if (/not tradable|no routes?|route not found|could not find/i.test(detail)) {
+      throw new Error(
+        "Jupiter has no route for this token — it is not tradable there. " +
+          "That is exactly the exit risk ExitGuard flagged: the position " +
+          "may only exit via its original pool, if at all.",
+      );
+    }
     throw new Error(`Jupiter request failed: ${detail}`);
   }
   return body;
