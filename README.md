@@ -38,7 +38,13 @@ Scripts:
 | `COINGECKO_API_KEY` | No       | CoinGecko Pro / Analyst API key, server-side only. When unset, the app runs in **demo mode** with recorded fixture data so the full UI works offline. |
 
 Never commit a real key. `.env.local` is git-ignored; `.env.example`
-contains only a placeholder.
+(and its identical copy `env.example`) contains only a placeholder.
+
+Scans are budgeted: full market-structure checks run for the top 15
+positions by book value plus every unpriced position, with at most 5
+CoinGecko requests in flight; smaller priced positions are listed
+unscanned. Native SOL skips pool/holder checks entirely — it exits at
+book value by definition.
 
 ## How CoinGecko API is used
 
@@ -49,9 +55,9 @@ All market data comes from the CoinGecko Onchain API
 | Endpoint | What it provides |
 | --- | --- |
 | `GET /onchain/wallets/{address}/balances?networks=solana` | Wallet positions: token, balance, book value in USD (null when unpriced) |
-| `GET /onchain/wallets/{address}/pnl` | Wallet realized/unrealized PnL context |
+| `GET /onchain/wallets/{address}/pnl?networks=solana` | Wallet realized/unrealized PnL context |
 | `GET /onchain/networks/solana/tokens/{token}/pools` | Pool reserves (liquidity), 24h volume, buy/sell counts — the exit-impact inputs |
-| `GET /onchain/networks/solana/tokens/{token}/info` | Price, FDV, market cap, total reserve, mint/freeze authority |
+| `GET /onchain/networks/solana/tokens/{token}/info` | Mint/freeze authority (price/FDV/reserve when present; token price is derived from wallet balances, not assumed here) |
 | `GET /onchain/networks/solana/tokens/{token}/top_holders` | Holder concentration (top-10 share of supply) |
 | `GET /onchain/networks/solana/tokens/{token}/top_traders` | Whale behavior: net buying vs net selling pressure |
 
@@ -94,10 +100,10 @@ and a one-line reason naming the dominant factor.
 
 Without `COINGECKO_API_KEY`, the app serves recorded fixture responses
 (`src/lib/coingecko/fixtures.ts`) through the same parsers as live data. The
-demo wallet holds four positions — liquid SOL, mid-liquidity MOONCAT,
-illiquid FROGGY (mint authority active, whales selling, triggers the
-alert), and unpriced DUSTPEPE. Demo data is labeled in the UI and is never
-presented as live.
+demo wallet holds five positions — native SOL, liquid wrapped SOL,
+mid-liquidity MOONCAT, illiquid FROGGY (mint authority active, whales
+selling, triggers the alert), and unpriced DUSTPEPE. Demo data is labeled
+in the UI and is never presented as live.
 
 ## Roadmap to submission
 

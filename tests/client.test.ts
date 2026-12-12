@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  ENDPOINTS,
   getTokenInfo,
   getTokenPools,
   getTopHolders,
   getWalletBalances,
   isDemoMode,
+  isNativeSolMint,
+  parseTokenInfo,
   parseTokenPools,
   parseWalletBalances,
 } from "../src/lib/coingecko/client";
@@ -19,7 +22,10 @@ describe("CoinGecko client (demo/fixture mode)", () => {
 
   it("serves the fixture wallet with an unpriced position", async () => {
     const balances = await getWalletBalances(DEMO_WALLET_ADDRESS);
-    assert.equal(balances.length, 4);
+    assert.equal(balances.length, 5);
+    const native = balances.find((b) => isNativeSolMint(b.tokenAddress));
+    assert.ok(native);
+    assert.equal(native.valueUsd, 531);
     const dust = balances.find((b) => b.tokenSymbol === "DUSTPEPE");
     assert.ok(dust);
     assert.equal(dust.valueUsd, null);
@@ -37,6 +43,21 @@ describe("CoinGecko client (demo/fixture mode)", () => {
     const dustInfo = await getTokenInfo(TOKEN.dustpepe);
     assert.equal(dustInfo?.authorityKnown, false);
     assert.equal(dustInfo?.priceUsd, null);
+    // MOONCAT fixture omits price/fdv/reserve, as the live payload may.
+    const moonInfo = await getTokenInfo(TOKEN.mooncat);
+    assert.equal(moonInfo?.priceUsd, null);
+    assert.equal(moonInfo?.fdvUsd, null);
+    assert.equal(moonInfo?.totalReserveUsd, null);
+    assert.equal(moonInfo?.authorityKnown, true);
+  });
+
+  it("scopes wallet PnL to Solana", () => {
+    assert.match(ENDPOINTS.walletPnl("abc"), /\/pnl\?networks=solana$/);
+  });
+
+  it("recognizes only the native SOL mint", () => {
+    assert.equal(isNativeSolMint(TOKEN.nativeSol), true);
+    assert.equal(isNativeSolMint(TOKEN.sol), false); // wrapped SOL
   });
 
   it("serves fixture top holders", async () => {
@@ -71,5 +92,23 @@ describe("defensive parsing", () => {
       },
     });
     assert.equal(parsed[0].valueUsd, 25.5);
+  });
+
+  it("token info without price/fdv/reserve degrades to nulls", () => {
+    const parsed = parseTokenInfo({
+      data: {
+        attributes: {
+          address: "abc",
+          name: "ABC",
+          symbol: "ABC",
+          mint_authority: null,
+          freeze_authority: null,
+        },
+      },
+    });
+    assert.equal(parsed?.priceUsd, null);
+    assert.equal(parsed?.fdvUsd, null);
+    assert.equal(parsed?.totalReserveUsd, null);
+    assert.equal(parsed?.authorityKnown, true);
   });
 });

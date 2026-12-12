@@ -3,9 +3,11 @@
  *
  * These hand-crafted payloads mirror the documented CoinGecko Onchain
  * response shapes so the exact same parsers run in demo and live mode.
- * The demo wallet holds four positions chosen to exercise the exit model:
- *   - SOL      deep liquidity, exits near book value
- *   - MOONCAT  mid liquidity, moderate exit discount
+ * The demo wallet holds five positions chosen to exercise the exit model:
+ *   - SOL      native SOL (base asset, pool checks skipped) + wrapped SOL
+ *              with deep liquidity, exits near book value
+ *   - MOONCAT  mid liquidity, moderate exit discount; its token info omits
+ *              price_usd/fdv/reserve, as the live payload may
  *   - FROGGY   illiquid, mint authority active, whales selling -> alert
  *   - DUSTPEPE unpriced (value_usd: null), no pools
  *
@@ -16,6 +18,7 @@ export const DEMO_WALLET_ADDRESS =
   "ExitGuardDemoWallet1111111111111111111111111";
 
 export const TOKEN = {
+  nativeSol: "11111111111111111111111111111111",
   sol: "So11111111111111111111111111111111111111112",
   mooncat: "MoonCat111111111111111111111111111111111111",
   froggy: "Froggy1111111111111111111111111111111111111",
@@ -28,6 +31,15 @@ export const fixtureWalletBalances = {
     type: "wallet_balance",
     attributes: {
       balances: [
+        {
+          network_id: "solana",
+          token_address: TOKEN.nativeSol,
+          token_name: "Solana",
+          token_symbol: "SOL",
+          token_decimals: 9,
+          balance: "2.5",
+          value_usd: "531.00",
+        },
         {
           network_id: "solana",
           token_address: TOKEN.sol,
@@ -217,10 +229,9 @@ export const fixtureTokenInfo: Record<string, unknown> = {
         symbol: "MOONCAT",
         address: TOKEN.mooncat,
         decimals: 6,
-        price_usd: "0.0042",
-        fdv_usd: "4200000",
-        market_cap_usd: "3100000",
-        total_reserve_in_usd: "127600",
+        // price_usd / fdv_usd / total_reserve_in_usd intentionally absent:
+        // the live token-info payload may not carry them. Price is derived
+        // from wallet balances instead.
         volume_usd: { h24: "22700" },
         mint_authority: null,
         freeze_authority: null,

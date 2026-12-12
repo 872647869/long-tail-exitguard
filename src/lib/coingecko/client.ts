@@ -31,13 +31,26 @@ import type {
 
 export { DEMO_WALLET_ADDRESS };
 
+/**
+ * Native SOL mint (the system program address CoinGecko reports for the
+ * chain's base asset). Native SOL has no pools/holders to check — it is
+ * fully liquid by definition, so scans skip market-structure calls for it.
+ * Note this is NOT wrapped SOL (So111...112), which is scanned normally.
+ */
+export const NATIVE_SOL_MINT = "11111111111111111111111111111111";
+
+export function isNativeSolMint(tokenAddress: string): boolean {
+  return tokenAddress === NATIVE_SOL_MINT;
+}
+
 const BASE_URL = "https://pro-api.coingecko.com/api/v3";
 
 /** Endpoint paths, also used as citations in the agent decision log. */
 export const ENDPOINTS = {
   walletBalances: (address: string) =>
     `/onchain/wallets/${address}/balances?networks=solana`,
-  walletPnl: (address: string) => `/onchain/wallets/${address}/pnl`,
+  walletPnl: (address: string) =>
+    `/onchain/wallets/${address}/pnl?networks=solana`,
   tokenPools: (token: string) => `/onchain/networks/solana/tokens/${token}/pools`,
   tokenInfo: (token: string) => `/onchain/networks/solana/tokens/${token}/info`,
   topHolders: (token: string) =>
@@ -167,10 +180,14 @@ export function parseTokenInfo(raw: unknown): TokenInfo | null {
     name: str(attrs.name) ?? "Unknown",
     symbol: str(attrs.symbol) ?? "?",
     decimals: num(attrs.decimals),
+    // price_usd / fdv_usd / total_reserve_in_usd are NOT guaranteed in the
+    // live token-info payload. They degrade to null here, and callers must
+    // not depend on them (scan.ts derives price from wallet balances).
     priceUsd: num(attrs.price_usd),
-    fdvUsd: num(attrs.fdv_usd),
+    fdvUsd: num(attrs.fdv_usd) ?? num(attrs.fdv),
     marketCapUsd: num(attrs.market_cap_usd),
-    totalReserveUsd: num(attrs.total_reserve_in_usd),
+    totalReserveUsd:
+      num(attrs.total_reserve_in_usd) ?? num(attrs.total_reserve_usd),
     volume24hUsd: volumeH24(attrs.volume_usd),
     mintAuthority: str(attrs.mint_authority),
     freezeAuthority: str(attrs.freeze_authority),

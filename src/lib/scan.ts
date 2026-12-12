@@ -15,9 +15,16 @@ import {
   getWalletBalances,
   getWalletPnl,
   isDemoMode,
+  isNativeSolMint,
 } from "./coingecko/client";
 import type { WalletBalance, WalletPnl } from "./coingecko/types";
-import { estimateExit, whaleNetSellRatio, type ExitEstimate } from "./exit-model";
+import {
+  estimateExit,
+  estimateNativeSol,
+  estimateNotScanned,
+  whaleNetSellRatio,
+  type ExitEstimate,
+} from "./exit-model";
 import { formatPct, formatUsd, shortAddress } from "./format";
 import {
   describePolicy,
@@ -59,8 +66,65 @@ export interface ScanResult {
     realizableUsd: number;
     alertCount: number;
     unpricedCount: number;
+    /** Positions that got a full market-structure scan this run. */
+    scannedCount: number;
+    /** Priced positions beyond the scan limit (book value only). */
+    skippedCount: number;
   };
 }
+
+/**
+ * Scan budget: balances can return up to 50 positions and a full scan is
+ * 4 calls per position. Cap full scans at the top positions by book value
+ * (plus every unpriced position — those are the risky ones — and native
+ * SOL, which costs no calls). Worst case stays far under the Analyst
+ * plan's 500 RPM.
+ */
+export const MAX_SCANNED_POSITIONS = 15;
+/** Max CoinGecko requests in flight during a scan. */
+export const SCAN_CONCURRENCY = 5;
+
+export function selectScanPositions(
+  balances: WalletBalance[],
+  limit: number = MAX_SCANNED_POSITIONS,
+): { toScan: WalletBalance[]; skipped: WalletBalance[] } {
+  const native = balances.filter((b) => isNativeSolMint(b.tokenAddress));
+  const unpriced = balances.filter(
+    (b) => !isNativeSolMint(b.tokenAddress) && b.valueUsd === null,
+  );
+  const priced = balances
+    .filter((b) => !isNativeSolMint(b.tokenAddress) && b.valueUsd !== null)
+    .sort((a, b) => (b.valueUsd ?? 0) - (a.valueUsd ?? 0));
+  return {
+    toScan: [...native, ...priced.slice(0, limit), ...unpriced],
+    skipped: priced.slice(limit),
+  };
+}
+
+/** Tiny concurrency limiter: at most `max` tasks running at once. */
+export function createLimiter(max: number) {
+  let inFlight = 0;
+  const queue: Array<() => void> = [];
+  const acquire = (): Promise<void> =>
+    inFlight < max
+      ? (inFlight++, Promise.resolve())
+      : new Promise((resolve) => queue.push(resolve));
+  const release = () => {
+    const next = queue.shift();
+    if (next) next();
+    else inFlight--;
+  };
+  return async function run<T>(task: () => Promise<T>): Promise<T> {
+    await acquire();
+    try {
+      return await task();
+    } finally {
+      release();
+    }
+  };
+}
+
+type Limiter = ReturnType<typeof createLimiter>;
 
 export async function scanWallet(
   address: string,
@@ -96,10 +160,42 @@ export async function scanWallet(
     [ENDPOINTS.walletBalances(address), ENDPOINTS.walletPnl(address)],
   );
 
-  const holdings: HoldingRow[] = [];
-  for (const balance of balances) {
-    holdings.push(await scanPosition(balance, policy, log));
+  const { toScan, skipped } = selectScanPositions(balances);
+  if (skipped.length > 0) {
+    log(
+      "info",
+      `Scanning ${toScan.length} of ${balances.length} position(s) (top ${MAX_SCANNED_POSITIONS} by book value, plus unpriced and native SOL); ${skipped.length} smaller priced position(s) listed unscanned to stay within API limits.`,
+    );
   }
+
+  // Parallel per-position scans, capped at SCAN_CONCURRENCY requests in
+  // flight. Each position buffers its own log lines so the decision log
+  // stays in a stable order.
+  const limit = createLimiter(SCAN_CONCURRENCY);
+  const scanned = await Promise.all(
+    toScan.map(async (balance) => {
+      const entries: DecisionEntry[] = [];
+      const row = await scanPosition(balance, policy, limit, (kind, message, citations = []) =>
+        entries.push({ at: scannedAt, kind, message, citations }),
+      );
+      return { row, entries };
+    }),
+  );
+  for (const { entries } of scanned) decisions.push(...entries);
+
+  const holdings: HoldingRow[] = [
+    ...scanned.map((s) => s.row),
+    ...skipped.map((balance) => ({
+      tokenAddress: balance.tokenAddress,
+      symbol: balance.tokenSymbol,
+      name: balance.tokenName,
+      balance: balance.balance,
+      priceUsd: derivedPriceUsd(balance),
+      estimate: estimateNotScanned(balance.valueUsd),
+      alert: false,
+      verdict: "Not scanned (outside the scan limit by book value).",
+    })),
+  ];
 
   // Riskiest first: alerts, then deepest discount, unpriced last-but-flagged.
   holdings.sort((a, b) => {
@@ -114,11 +210,13 @@ export async function scanWallet(
     realizableUsd: holdings.reduce((s, h) => s + (h.estimate.realizableUsd ?? 0), 0),
     alertCount: holdings.filter((h) => h.alert).length,
     unpricedCount: holdings.filter((h) => !h.estimate.priced).length,
+    scannedCount: toScan.length,
+    skippedCount: skipped.length,
   };
 
   log(
     totals.alertCount > 0 ? "alert" : "scan",
-    `Scan complete: book ${formatUsd(totals.bookValueUsd)}, estimated realizable ${formatUsd(totals.realizableUsd)} across priced positions; ${totals.alertCount} alert(s), ${totals.unpricedCount} unpriced. Exit values are ExitGuard estimates, not quotes.`,
+    `Scan complete: book ${formatUsd(totals.bookValueUsd)}, estimated realizable ${formatUsd(totals.realizableUsd)} across scanned positions; ${totals.alertCount} alert(s), ${totals.unpricedCount} unpriced${totals.skippedCount > 0 ? `, ${totals.skippedCount} unscanned (book value only, excluded from realizable)` : ""}. Exit values are ExitGuard estimates, not quotes.`,
   );
 
   return {
@@ -134,17 +232,50 @@ export async function scanWallet(
   };
 }
 
+/**
+ * Price per token derived from the wallet balances payload (book value /
+ * amount). Token info's price_usd is not guaranteed live, so balances —
+ * which we already have — are the primary source.
+ */
+export function derivedPriceUsd(balance: WalletBalance): number | null {
+  if (balance.valueUsd === null || balance.balance <= 0) return null;
+  return balance.valueUsd / balance.balance;
+}
+
 async function scanPosition(
   balance: WalletBalance,
   policy: Policy,
+  limit: Limiter,
   log: (kind: DecisionEntry["kind"], message: string, citations?: string[]) => void,
 ): Promise<HoldingRow> {
   const token = balance.tokenAddress;
+
+  // Native SOL: base asset, fully liquid. No pool/holder/trader calls.
+  if (isNativeSolMint(token)) {
+    const estimate = estimateNativeSol(balance.valueUsd);
+    const verdict = evaluatePolicy(balance.tokenSymbol, estimate, policy);
+    log(
+      verdict.alert ? "alert" : "position",
+      `${balance.tokenSymbol}: native SOL, book ${formatUsd(estimate.bookValueUsd)}, realizable at book value. ${verdict.message}`,
+      [],
+    );
+    return {
+      tokenAddress: token,
+      symbol: balance.tokenSymbol,
+      name: balance.tokenName,
+      balance: balance.balance,
+      priceUsd: derivedPriceUsd(balance),
+      estimate,
+      alert: verdict.alert,
+      verdict: verdict.message,
+    };
+  }
+
   const [pools, info, holders, traders] = await Promise.all([
-    getTokenPools(token),
-    getTokenInfo(token),
-    getTopHolders(token),
-    getTopTraders(token),
+    limit(() => getTokenPools(token)),
+    limit(() => getTokenInfo(token)),
+    limit(() => getTopHolders(token)),
+    limit(() => getTopTraders(token)),
   ]);
 
   const estimate = estimateExit({
@@ -196,7 +327,8 @@ async function scanPosition(
     symbol: balance.tokenSymbol,
     name: balance.tokenName,
     balance: balance.balance,
-    priceUsd: info?.priceUsd ?? null,
+    // Balances-derived price first; token info price only as fallback.
+    priceUsd: derivedPriceUsd(balance) ?? info?.priceUsd ?? null,
     estimate,
     alert: verdict.alert,
     verdict: verdict.message,

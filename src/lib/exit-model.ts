@@ -113,6 +113,65 @@ export function whaleNetSellRatio(
   return clamp((sells - buys) / (sells + buys), -1, 1);
 }
 
+/**
+ * Native SOL: the chain's base asset. There are no pools, holders or
+ * authorities to check — it exits at book value by definition.
+ */
+export function estimateNativeSol(bookValueUsd: number | null): ExitEstimate {
+  if (bookValueUsd === null) {
+    return {
+      priced: false,
+      bookValueUsd: null,
+      realizableUsd: null,
+      realizableLowUsd: null,
+      realizableHighUsd: null,
+      exitDiscountPct: null,
+      totalLiquidityUsd: 0,
+      volume24hUsd: 0,
+      top10ConcentrationPct: null,
+      penalties: [],
+      badges: ["Native SOL", "Unpriced"],
+      reason: "Native SOL, but CoinGecko returned no USD value for it.",
+    };
+  }
+  const book = Math.max(0, bookValueUsd);
+  return {
+    priced: true,
+    bookValueUsd: book,
+    realizableUsd: book,
+    realizableLowUsd: book,
+    realizableHighUsd: book,
+    exitDiscountPct: 0,
+    totalLiquidityUsd: 0,
+    volume24hUsd: 0,
+    top10ConcentrationPct: null,
+    penalties: [],
+    badges: ["Native SOL", "Liquid"],
+    reason: "Native SOL is the base asset — exits at book value, no pool checks needed.",
+  };
+}
+
+/**
+ * A priced position beyond the scan limit: book value is known, exit
+ * value was not estimated this run (API budget). Not an alert by itself.
+ */
+export function estimateNotScanned(bookValueUsd: number | null): ExitEstimate {
+  return {
+    priced: bookValueUsd !== null,
+    bookValueUsd,
+    realizableUsd: null,
+    realizableLowUsd: null,
+    realizableHighUsd: null,
+    exitDiscountPct: null,
+    totalLiquidityUsd: 0,
+    volume24hUsd: 0,
+    top10ConcentrationPct: null,
+    penalties: [],
+    badges: ["Not scanned"],
+    reason: "Beyond the scan limit by book value — exit value not estimated this run.",
+  };
+}
+
 export function estimateExit(input: ExitModelInput): ExitEstimate {
   const topPools = [...input.pools]
     .filter((p) => p.reserveUsd > 0)

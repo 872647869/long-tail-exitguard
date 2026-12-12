@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { NATIVE_SOL_MINT } from "../src/lib/coingecko/client";
+import { DEMO_WALLET_ADDRESS, TOKEN } from "../src/lib/coingecko/fixtures";
+import type { WalletBalance } from "../src/lib/coingecko/types";
+import {
+  createLimiter,
+  derivedPriceUsd,
+  scanWallet,
+  selectScanPositions,
+} from "../src/lib/scan";
+
+function balance(
+  tokenAddress: string,
+  valueUsd: number | null,
+  amount = 100,
+): WalletBalance {
+  return {
+    networkId: "solana",
+    tokenAddress,
+    tokenName: tokenAddress,
+    tokenSymbol: tokenAddress.slice(0, 4).toUpperCase(),
+    tokenDecimals: 6,
+    balance: amount,
+    valueUsd,
+  };
+}
+
+describe("scan position selection", () => {
+  it("caps priced positions at the top N by book value, keeps unpriced + native SOL", () => {
+    const balances: WalletBalance[] = [
+      balance(NATIVE_SOL_MINT, 10), // tiny native SOL still scanned (free)
+      ...Array.from({ length: 50 }, (_, i) =>
+        balance(`token${i}`, 1000 - i), // token0 largest
+      ),
+      balance("unpriced1", null),
+      balance("unpriced2", null),
+    ];
+    const { toScan, skipped } = selectScanPositions(balances, 15);
+    assert.equal(toScan.length, 1 + 15 + 2);
+    assert.equal(skipped.length, 35);
+    assert.ok(toScan.some((b) => b.tokenAddress === NATIVE_SOL_MINT));
+    assert.ok(toScan.some((b) => b.tokenAddress === "token0"));
+    assert.ok(toScan.some((b) => b.tokenAddress === "token14"));
+    assert.ok(!toScan.some((b) => b.tokenAddress === "token15"));
+    assert.ok(toScan.some((b) => b.tokenAddress === "unpriced1"));
+    // Worst-case live calls: 17 scanned non-native positions x 4 endpoints.
+    assert.ok((toScan.length - 1) * 4 <= 68);
+  });
+
+  it("scans everything when under the limit", () => {
+    const { toScan, skipped } = selectScanPositions(
+      [balance("a", 5), balance("b", null)],
+      15,
+    );
+    assert.equal(toScan.length, 2);
+    assert.equal(skipped.length, 0);
+  });
+});
+
+describe("concurrency limiter", () => {
+  it("never runs more than the cap at once and preserves results", async () => {
+    const limit = createLimiter(5);
+    let inFlight = 0;
+    let peak = 0;
+    const results = await Promise.all(
+      Array.from({ length: 23 }, (_, i) =>
+        limit(async () => {
+          inFlight++;
+          peak = Math.max(peak, inFlight);
+          await new Promise((r) => setTimeout(r, 5));
+          inFlight--;
+          return i;
+        }),
+      ),
+    );
+    assert.equal(peak, 5);
+    assert.deepEqual(results, Array.from({ length: 23 }, (_, i) => i));
+  });
+});
+
+describe("derived price", () => {
+  it("derives price from balances, null when unpriced or zero balance", () => {
+    assert.equal(derivedPriceUsd(balance("x", 3570, 850_000)), 0.0042);
+    assert.equal(derivedPriceUsd(balance("x", null, 100)), null);
+    assert.equal(derivedPriceUsd(balance("x", 100, 0)), null);
+  });
+});
+
+describe("scanWallet (demo fixtures)", () => {
+  it("treats native SOL as fully liquid and derives MOONCAT price from balances", async () => {
+    delete process.env.COINGECKO_API_KEY;
+    const result = await scanWallet(
+      DEMO_WALLET_ADDRESS,
+      "Alert me if realizable value drops below 70% of book value",
+      70,
+    );
+    assert.equal(result.demoMode, true);
+    assert.equal(result.holdings.length, 5);
+    assert.equal(result.totals.scannedCount, 5);
+    assert.equal(result.totals.skippedCount, 0);
+
+    const native = result.holdings.find(
+      (h) => h.tokenAddress === TOKEN.nativeSol,
+    );
+    assert.ok(native);
+    assert.equal(native.estimate.realizableUsd, 531);
+    assert.equal(native.estimate.exitDiscountPct, 0);
+    assert.ok(native.estimate.badges.includes("Native SOL"));
+    assert.equal(native.alert, false);
+    assert.equal(native.priceUsd, 212.4);
+
+    // MOONCAT token info has no price_usd in the fixture; price must come
+    // from balances (3570 / 850000).
+    const mooncat = result.holdings.find(
+      (h) => h.tokenAddress === TOKEN.mooncat,
+    );
+    assert.equal(mooncat?.priceUsd, 0.0042);
+
+    // Totals include native SOL at book value.
+    assert.equal(result.totals.bookValueUsd, 11376);
+    assert.ok(result.totals.realizableUsd > 7000);
+    assert.ok(result.totals.realizableUsd < result.totals.bookValueUsd);
+  });
+});
