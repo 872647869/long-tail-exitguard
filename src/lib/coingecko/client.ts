@@ -129,18 +129,56 @@ function authorityActive(value: unknown): boolean | null {
 /* Transport                                                           */
 /* ------------------------------------------------------------------ */
 
-async function cgGet(path: string): Promise<unknown> {
+/**
+ * Per-request timeouts: without them one hung CoinGecko call stalls the
+ * whole scan until the route's maxDuration kills it (observed live: a
+ * cold scan took ~80s against a 60s route limit, 2026-12-12). Token
+ * market-structure responses also get a short in-memory cache so repeat
+ * scans of the same wallet skip the fan-out; wallet balances/PnL are
+ * never cached, so book values are always fresh.
+ */
+const TOKEN_CACHE_TTL_MS = 60_000;
+const responseCache = new Map<
+  string,
+  { expiresAt: number; promise: Promise<unknown> }
+>();
+
+/** Test hook: drop cached/in-flight CoinGecko responses. */
+export function clearCoinGeckoCache(): void {
+  responseCache.clear();
+}
+
+async function cgFetch(path: string, timeoutMs: number): Promise<unknown> {
   const apiKey = process.env.COINGECKO_API_KEY;
   if (!apiKey) throw new Error("COINGECKO_API_KEY is not set");
   const res = await fetch(`${BASE_URL}${path}`, {
     headers: { "x-cg-pro-api-key": apiKey, accept: "application/json" },
-    // Market data changes constantly; never serve a stale scan.
     cache: "no-store",
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) {
     throw new Error(`CoinGecko ${path} failed with HTTP ${res.status}`);
   }
   return res.json();
+}
+
+function cgGet(
+  path: string,
+  opts: { timeoutMs: number; cacheTtlMs?: number },
+): Promise<unknown> {
+  const ttl = opts.cacheTtlMs ?? 0;
+  if (ttl <= 0) return cgFetch(path, opts.timeoutMs);
+  const hit = responseCache.get(path);
+  if (hit && hit.expiresAt > Date.now()) return hit.promise;
+  const promise = cgFetch(path, opts.timeoutMs);
+  responseCache.set(path, { expiresAt: Date.now() + ttl, promise });
+  // Never cache a failure (timeout/HTTP error): next scan retries live.
+  promise.catch(() => {
+    if (responseCache.get(path)?.promise === promise) {
+      responseCache.delete(path);
+    }
+  });
+  return promise;
 }
 
 /* ------------------------------------------------------------------ */
@@ -304,13 +342,17 @@ export function parseTopTraders(raw: unknown): TopTrader[] {
 
 export async function getWalletBalances(address: string): Promise<WalletBalance[]> {
   if (isDemoMode()) return parseWalletBalances(fixtureWalletBalances);
-  return parseWalletBalances(await cgGet(ENDPOINTS.walletBalances(address)));
+  return parseWalletBalances(
+    await cgGet(ENDPOINTS.walletBalances(address), { timeoutMs: 10_000 }),
+  );
 }
 
 export async function getWalletPnl(address: string): Promise<WalletPnl | null> {
   if (isDemoMode()) return parseWalletPnl(fixtureWalletPnl);
   try {
-    return parseWalletPnl(await cgGet(ENDPOINTS.walletPnl(address)));
+    return parseWalletPnl(
+      await cgGet(ENDPOINTS.walletPnl(address), { timeoutMs: 5_000 }),
+    );
   } catch {
     return null; // PnL is context, not critical path.
   }
@@ -320,7 +362,18 @@ export async function getTokenPools(tokenAddress: string): Promise<TokenPool[]> 
   if (isDemoMode()) {
     return parseTokenPools(fixtureTokenPools[tokenAddress] ?? { data: [] });
   }
-  return parseTokenPools(await cgGet(ENDPOINTS.tokenPools(tokenAddress)));
+  try {
+    return parseTokenPools(
+      await cgGet(ENDPOINTS.tokenPools(tokenAddress), {
+        timeoutMs: 8_000,
+        cacheTtlMs: TOKEN_CACHE_TTL_MS,
+      }),
+    );
+  } catch {
+    // Degrade this one position (model reads it as no liquidity found)
+    // instead of failing the whole scan on a single slow pool lookup.
+    return [];
+  }
 }
 
 export async function getTokenInfo(tokenAddress: string): Promise<TokenInfo | null> {
@@ -329,7 +382,12 @@ export async function getTokenInfo(tokenAddress: string): Promise<TokenInfo | nu
     return raw ? parseTokenInfo(raw) : null;
   }
   try {
-    return parseTokenInfo(await cgGet(ENDPOINTS.tokenInfo(tokenAddress)));
+    return parseTokenInfo(
+      await cgGet(ENDPOINTS.tokenInfo(tokenAddress), {
+        timeoutMs: 5_000,
+        cacheTtlMs: TOKEN_CACHE_TTL_MS,
+      }),
+    );
   } catch {
     return null;
   }
@@ -340,7 +398,12 @@ export async function getTopHolders(tokenAddress: string): Promise<TopHolder[]> 
     return parseTopHolders(fixtureTopHolders[tokenAddress] ?? { data: [] });
   }
   try {
-    return parseTopHolders(await cgGet(ENDPOINTS.topHolders(tokenAddress)));
+    return parseTopHolders(
+      await cgGet(ENDPOINTS.topHolders(tokenAddress), {
+        timeoutMs: 5_000,
+        cacheTtlMs: TOKEN_CACHE_TTL_MS,
+      }),
+    );
   } catch {
     return [];
   }
@@ -351,7 +414,12 @@ export async function getTopTraders(tokenAddress: string): Promise<TopTrader[]> 
     return parseTopTraders(fixtureTopTraders[tokenAddress] ?? { data: [] });
   }
   try {
-    return parseTopTraders(await cgGet(ENDPOINTS.topTraders(tokenAddress)));
+    return parseTopTraders(
+      await cgGet(ENDPOINTS.topTraders(tokenAddress), {
+        timeoutMs: 5_000,
+        cacheTtlMs: TOKEN_CACHE_TTL_MS,
+      }),
+    );
   } catch {
     return [];
   }

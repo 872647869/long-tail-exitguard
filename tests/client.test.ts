@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  clearCoinGeckoCache,
   ENDPOINTS,
   getTokenInfo,
   getTokenPools,
@@ -265,5 +266,50 @@ describe("live response shapes (verified 2026-12-12)", () => {
     assert.equal(parsed[0].sells, 272);
     assert.ok(Math.abs((parsed[0].pnlUsd ?? 0) - 10126521.7025) < 0.01);
     assert.ok(Math.abs((parsed[0].volumeUsd ?? 0) - 22947859.1019) < 0.01);
+  });
+});
+
+describe("transport: timeouts + token response cache", () => {
+  it("caches token pools for repeat scans and passes an abort signal", async () => {
+    process.env.COINGECKO_API_KEY = "test-key";
+    clearCoinGeckoCache();
+    const realFetch = globalThis.fetch;
+    let calls = 0;
+    let sawSignal = false;
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      calls++;
+      sawSignal = init?.signal instanceof AbortSignal;
+      return new Response(JSON.stringify({ data: [] }), { status: 200 });
+    }) as typeof fetch;
+    try {
+      await getTokenPools("SomeToken1111111111111111111111111111111");
+      await getTokenPools("SomeToken1111111111111111111111111111111");
+      assert.equal(calls, 1); // second call served from the 60s cache
+      assert.equal(sawSignal, true); // per-request timeout is wired
+    } finally {
+      globalThis.fetch = realFetch;
+      clearCoinGeckoCache();
+      delete process.env.COINGECKO_API_KEY;
+    }
+  });
+
+  it("does not cache failures and degrades pools to empty", async () => {
+    process.env.COINGECKO_API_KEY = "test-key";
+    clearCoinGeckoCache();
+    const realFetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls++;
+      return new Response("nope", { status: 503 });
+    }) as typeof fetch;
+    try {
+      assert.deepEqual(await getTokenPools("OtherToken111111111111111111111111111111"), []);
+      assert.deepEqual(await getTokenPools("OtherToken111111111111111111111111111111"), []);
+      assert.equal(calls, 2); // failure was not cached; retried live
+    } finally {
+      globalThis.fetch = realFetch;
+      clearCoinGeckoCache();
+      delete process.env.COINGECKO_API_KEY;
+    }
   });
 });

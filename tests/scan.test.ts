@@ -135,6 +135,14 @@ describe("scanWallet (demo fixtures)", () => {
     );
     assert.equal(mooncat?.priceUsd, 0.0042);
 
+    // Unpriced positions skip market-structure calls but still alert.
+    const dust = result.holdings.find(
+      (h) => h.tokenAddress === TOKEN.dustpepe,
+    );
+    assert.equal(dust?.estimate.priced, false);
+    assert.equal(dust?.alert, true);
+    assert.equal(result.totals.unpricedCount, 1);
+
     // Totals include native SOL at book value.
     assert.equal(result.totals.bookValueUsd, 11376);
     assert.equal(result.totals.scannedBookValueUsd, 11376);

@@ -85,13 +85,19 @@ export interface ScanResult {
  * plus a capped slice of unpriced positions (the risky ones; a real
  * wallet checked 2026-12-12 carried 21 unpriced of 50 returned, which
  * uncapped would mean 144 calls and a slow scan) and native SOL, which
- * costs no calls. Worst case is (15 + 10) x 4 = 100 calls, far under the
- * Analyst plan's 500 RPM.
+ * costs no calls. Unpriced positions skip market-structure calls entirely
+ * (their estimate is "unpriced" regardless), so the real worst case is
+ * 15 x 4 = 60 calls — far under the Analyst plan's 500 RPM even as a
+ * single burst.
  */
 export const MAX_SCANNED_POSITIONS = 15;
 export const MAX_UNPRICED_SCANNED_POSITIONS = 10;
-/** Max CoinGecko requests in flight during a scan. */
-export const SCAN_CONCURRENCY = 10;
+/**
+ * Max CoinGecko requests in flight during a scan. 20 keeps a full
+ * 60-call fan-out to ~3 waves; per-request timeouts in the client bound
+ * the tail when individual calls hang.
+ */
+export const SCAN_CONCURRENCY = 20;
 
 export function selectScanPositions(
   balances: WalletBalance[],
@@ -220,7 +226,7 @@ export async function scanWallet(
   const scanned = await Promise.all(
     toScan.map(async (balance) => {
       const entries: DecisionEntry[] = [];
-      const row = await scanPosition(balance, policy, limit, (kind, message, citations = []) =>
+      const row = await scanPosition(balance, address, policy, limit, (kind, message, citations = []) =>
         entries.push({ at: scannedAt, kind, message, citations }),
       );
       return { row, entries };
@@ -287,6 +293,7 @@ export function derivedPriceUsd(balance: WalletBalance): number | null {
 
 async function scanPosition(
   balance: WalletBalance,
+  walletAddress: string,
   policy: Policy,
   limit: Limiter,
   log: (kind: DecisionEntry["kind"], message: string, citations?: string[]) => void,
@@ -308,6 +315,36 @@ async function scanPosition(
       name: balance.tokenName,
       balance: balance.balance,
       priceUsd: derivedPriceUsd(balance),
+      estimate,
+      alert: verdict.alert,
+      verdict: verdict.message,
+    };
+  }
+
+  // Unpriced: the estimate is "realizable unknown" no matter what pools,
+  // holders or traders say, so skip the 4 market-structure calls. On a
+  // dust-heavy wallet this saves up to 40 calls per scan.
+  if (balance.valueUsd === null) {
+    const estimate = estimateExit({
+      bookValueUsd: null,
+      pools: [],
+      topHolderPercentages: [],
+      mintAuthorityActive: null,
+      freezeAuthorityActive: null,
+      whaleNetSellRatio: null,
+    });
+    const verdict = evaluatePolicy(balance.tokenSymbol, estimate, policy);
+    log(
+      "alert",
+      `${balance.tokenSymbol}: unpriced by CoinGecko. ${estimate.reason} ${verdict.message}`,
+      [ENDPOINTS.walletBalances(walletAddress)],
+    );
+    return {
+      tokenAddress: token,
+      symbol: balance.tokenSymbol,
+      name: balance.tokenName,
+      balance: balance.balance,
+      priceUsd: null,
       estimate,
       alert: verdict.alert,
       verdict: verdict.message,
@@ -343,19 +380,11 @@ async function scanPosition(
     ENDPOINTS.topTraders(token),
   ];
 
-  if (estimate.priced) {
-    log(
-      verdict.alert ? "alert" : "position",
-      `${balance.tokenSymbol}: book ${formatUsd(estimate.bookValueUsd)}, estimated realizable ${formatUsd(estimate.realizableUsd)} (exit discount ${formatPct(estimate.exitDiscountPct)}). ${estimate.reason} ${verdict.message}`,
-      citations,
-    );
-  } else {
-    log(
-      "alert",
-      `${balance.tokenSymbol}: unpriced by CoinGecko, ${pools.length} pool(s) found. ${estimate.reason} ${verdict.message}`,
-      citations,
-    );
-  }
+  log(
+    verdict.alert ? "alert" : "position",
+    `${balance.tokenSymbol}: book ${formatUsd(estimate.bookValueUsd)}, estimated realizable ${formatUsd(estimate.realizableUsd)} (exit discount ${formatPct(estimate.exitDiscountPct)}). ${estimate.reason} ${verdict.message}`,
+    citations,
+  );
 
   return {
     tokenAddress: token,
