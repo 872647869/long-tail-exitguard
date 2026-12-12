@@ -120,8 +120,12 @@ export default function ExitGuard({ initial, demoAddress, demoMode }: Props) {
           <section className="panel">
             <div className="totals">
               <div className="stat">
-                <div className="label">Book value</div>
-                <div className="value">{formatUsd(result.totals.bookValueUsd)}</div>
+                <div className="label">
+                  Book value{result.totals.skippedCount > 0 ? " (scanned)" : ""}
+                </div>
+                <div className="value">
+                  {formatUsd(result.totals.scannedBookValueUsd)}
+                </div>
               </div>
               <div className="stat">
                 <div className="label">Est. realizable exit value</div>
@@ -138,6 +142,15 @@ export default function ExitGuard({ initial, demoAddress, demoMode }: Props) {
                 <div className="value">{result.totals.unpricedCount}</div>
               </div>
             </div>
+            {result.totals.skippedCount > 0 && (
+              <p className="hint">
+                Totals cover the {result.totals.scannedCount} scanned
+                position(s) only. {result.totals.skippedCount} smaller priced
+                position(s) ({formatUsd(result.totals.unscannedBookValueUsd)}{" "}
+                book) are listed below unscanned; all-priced book value is{" "}
+                {formatUsd(result.totals.bookValueUsd)}.
+              </p>
+            )}
           </section>
 
           <section className="panel">

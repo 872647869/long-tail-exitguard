@@ -43,8 +43,11 @@ Never commit a real key. `.env.local` is git-ignored; `.env.example`
 Scans are budgeted: full market-structure checks run for the top 15
 positions by book value plus every unpriced position, with at most 5
 CoinGecko requests in flight; smaller priced positions are listed
-unscanned. Native SOL skips pool/holder checks entirely — it exits at
-book value by definition.
+unscanned. Headline book and realizable totals cover the same scanned
+positions only, with the unscanned tail's book value reported separately,
+so the exit discount is never overstated by mismatched coverage. Native
+SOL skips pool/holder checks entirely — it exits at book value by
+definition.
 
 ## How CoinGecko API is used
 

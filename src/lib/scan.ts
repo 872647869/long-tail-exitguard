@@ -62,7 +62,13 @@ export interface ScanResult {
   holdings: HoldingRow[];
   decisions: DecisionEntry[];
   totals: {
+    /** Book value of every priced position, scanned or not. */
     bookValueUsd: number;
+    /** Book value of the positions the realizable total actually covers. */
+    scannedBookValueUsd: number;
+    /** Book value left out of the realizable total (beyond scan limit). */
+    unscannedBookValueUsd: number;
+    /** Estimated realizable value across scanned positions only. */
     realizableUsd: number;
     alertCount: number;
     unpricedCount: number;
@@ -125,6 +131,37 @@ export function createLimiter(max: number) {
 }
 
 type Limiter = ReturnType<typeof createLimiter>;
+
+/**
+ * Totals with matching coverage: the realizable total only covers scanned
+ * positions, so the book total it is compared against must exclude the
+ * unscanned tail too. Comparing realizable (scanned only) with book (all
+ * priced) would overstate the exit discount for wallets over the scan cap.
+ */
+export function summarizeTotals(
+  holdings: HoldingRow[],
+  unscannedBookValueUsd: number,
+  scannedCount: number,
+  skippedCount: number,
+): ScanResult["totals"] {
+  const bookValueUsd = holdings.reduce(
+    (s, h) => s + (h.estimate.bookValueUsd ?? 0),
+    0,
+  );
+  return {
+    bookValueUsd,
+    scannedBookValueUsd: bookValueUsd - unscannedBookValueUsd,
+    unscannedBookValueUsd,
+    realizableUsd: holdings.reduce(
+      (s, h) => s + (h.estimate.realizableUsd ?? 0),
+      0,
+    ),
+    alertCount: holdings.filter((h) => h.alert).length,
+    unpricedCount: holdings.filter((h) => !h.estimate.priced).length,
+    scannedCount,
+    skippedCount,
+  };
+}
 
 export async function scanWallet(
   address: string,
@@ -205,18 +242,16 @@ export async function scanWallet(
     return db - da;
   });
 
-  const totals = {
-    bookValueUsd: holdings.reduce((s, h) => s + (h.estimate.bookValueUsd ?? 0), 0),
-    realizableUsd: holdings.reduce((s, h) => s + (h.estimate.realizableUsd ?? 0), 0),
-    alertCount: holdings.filter((h) => h.alert).length,
-    unpricedCount: holdings.filter((h) => !h.estimate.priced).length,
-    scannedCount: toScan.length,
-    skippedCount: skipped.length,
-  };
+  const totals = summarizeTotals(
+    holdings,
+    skipped.reduce((s, b) => s + (b.valueUsd ?? 0), 0),
+    toScan.length,
+    skipped.length,
+  );
 
   log(
     totals.alertCount > 0 ? "alert" : "scan",
-    `Scan complete: book ${formatUsd(totals.bookValueUsd)}, estimated realizable ${formatUsd(totals.realizableUsd)} across scanned positions; ${totals.alertCount} alert(s), ${totals.unpricedCount} unpriced${totals.skippedCount > 0 ? `, ${totals.skippedCount} unscanned (book value only, excluded from realizable)` : ""}. Exit values are ExitGuard estimates, not quotes.`,
+    `Scan complete: scanned book ${formatUsd(totals.scannedBookValueUsd)}, estimated realizable ${formatUsd(totals.realizableUsd)} across scanned positions; ${totals.alertCount} alert(s), ${totals.unpricedCount} unpriced${totals.skippedCount > 0 ? `, ${totals.skippedCount} unscanned (${formatUsd(totals.unscannedBookValueUsd)} book, excluded from both totals above; all-priced book ${formatUsd(totals.bookValueUsd)})` : ""}. Exit values are ExitGuard estimates, not quotes.`,
   );
 
   return {
