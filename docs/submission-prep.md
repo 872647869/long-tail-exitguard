@@ -1,7 +1,7 @@
 # ExitGuard — Long Tail submission prep
 
 Deadline: 2026-12-16 07:59 Beijing. Plan: submit evening of 2026-12-15.
-Updated 2026-12-12 late evening after simulated-judge round.
+Updated 2026-12-13 after the user approved the demo video draft.
 
 ## Status (done 2026-12-12)
 
@@ -45,6 +45,13 @@ Updated 2026-12-12 late evening after simulated-judge round.
 - [x] README screenshots re-captured on current UI (watch mode, dust
       grouping, partial-exit sizes, red alert banner) with the new
       example wallet
+- [x] Demo video decided (2026-12-13): user approved the 175s
+      screenshot+subtitle draft as-is
+      (`docs/video-draft/exitguard-demo-draft.mp4`). Backup public copy
+      hosted at https://long-tail-exitguard.vercel.app/demo.mp4
+      (from `public/demo.mp4`) — fallback only; the official
+      submission link must be YouTube/Loom/X. Upload title/description/
+      tags prepared below.
 
 ## Remaining — needs the user
 
@@ -53,8 +60,13 @@ Updated 2026-12-12 late evening after simulated-judge round.
       the unsigned tx for review (do NOT need to sign; cancel is fine).
       Everything up to the Phantom prompt is verified; the prompt itself
       can only be checked with the real extension + wallet.
-- [ ] Record + publish ≤3-minute demo video (script below); check the
-      public link plays logged out.
+- [ ] Upload the approved video draft to X or YouTube for the official
+      public link (upload text below); check the link plays logged out.
+      Backup copy: https://long-tail-exitguard.vercel.app/demo.mp4
+- [ ] Final numbers re-check before submit: re-scan the example wallet
+      on the live demo and confirm book/realizable/alert figures still
+      roughly match the video + submission text (~$1,671 → ~$1,090,
+      4 alerts); update text if they drifted materially.
 - [ ] Confirm team X handle for the submission form (@johncptiu?).
 - [ ] Optional: X build-in-public post linking demo + repo.
 - [ ] Submit on Superteam Earn (AI Agents track) evening of Dec 15;
@@ -130,5 +142,60 @@ setup needed to evaluate.
 
 - Live demo: https://long-tail-exitguard.vercel.app
 - GitHub: https://github.com/872647869/long-tail-exitguard
-- Demo video: [URL]
+- Demo video: [YouTube/X URL after upload]
+  (backup copy: https://long-tail-exitguard.vercel.app/demo.mp4)
 - Team X: [handle]
+
+## Video upload text (ready to paste)
+
+### Title
+
+YouTube:
+`ExitGuard Agent — What Your Solana Long-Tail Bags Actually Exit For | CoinGecko Long Tail Hackathon`
+
+X post text (attach the mp4):
+`Your wallet says $1,671. Only ~$1,090 actually exits. ExitGuard Agent computes the realizable exit value of every Solana long-tail position, alerts when it breaches your policy line, and prepares an unsigned Jupiter exit for you to sign. Built for the CoinGecko Long Tail hackathon.`
+
+### Description (YouTube; trim for X if needed)
+
+```
+ExitGuard Agent guards Solana long-tail holdings. Book value lies: a
+position marked $884 may only realize about 67 cents on the dollar once
+pool liquidity, sell price impact, holder concentration, whale selling,
+and mint/freeze authority are accounted for. ExitGuard computes each
+position's realizable exit value against its book value, alerts when it
+falls below a policy line you set in one sentence (with a materiality
+floor so $2 dust doesn't alert like a real position), and prepares an
+unsigned Jupiter exit transaction — sized 25%, 50% or 100% with live
+per-slice price impact — for you to approve in Phantom. It never holds
+keys and never signs. Watch mode re-scans on an interval in the browser
+tab, diffs breaches between scans, and notifies on new ones.
+
+In this demo, a real example wallet shows about $1,671 in book value;
+ExitGuard estimates only about $1,090 actually exits, with 4 positions
+breaching the 70% policy line — the biggest, ~$884 on paper, realizes
+about 67%, and a ~$482 bag only about 47%.
+
+CoinGecko API usage (core input, server-side): Onchain wallet balances
+and PnL (/onchain/wallets/{address}/balances, /pnl), token pools
+(/onchain/networks/solana/tokens/{token}/pools), token info incl.
+mint/freeze authority (.../info), top holders (.../top_holders) and
+top traders (.../top_traders). Every figure in the decision log is
+computed deterministically from cited API responses — no
+language-model-generated numbers.
+
+Solana integration: Phantom wallet connect (read-only, no signature on
+connect), CoinGecko Solana onchain data, and Jupiter quote + unsigned
+swap transaction preparation; signing always stays with the user in
+Phantom.
+
+Live demo: https://long-tail-exitguard.vercel.app
+GitHub: https://github.com/872647869/long-tail-exitguard
+Built for the CoinGecko Long Tail hackathon (AI Agents track).
+Market data by CoinGecko (https://www.coingecko.com).
+```
+
+### Tags / hashtags
+
+YouTube tags: `Solana, CoinGecko, AI agent, DeFi, Jupiter, Phantom wallet, long-tail tokens, hackathon`
+X hashtags: `#Solana #CoinGecko #AIAgents #DeFi #BuildInPublic`
